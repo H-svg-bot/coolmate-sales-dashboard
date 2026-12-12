@@ -19,7 +19,7 @@ except ImportError:
     EXCEL_ENGINE = "openpyxl"
 
 # =====================================================================
-# 1. CẤU HÌNH TRANG, TÀI KHOẢN & MÀU NỀN (SÁNG / TỐI)
+# 1. CẤU HÌNH TRANG, TÀI KHOẢN & GIAO DIỆN
 # =====================================================================
 st.set_page_config(page_title="COOLMATE - Báo Cáo Phân Tích Dữ Liệu Bán Hàng", layout="wide", initial_sidebar_state="expanded")
 
@@ -28,34 +28,17 @@ ACCOUNTS = {
     "nhanvien": {"password": "123456", "role": "staff", "name": "Nhân viên bán hàng"},
 }
 
-for k, v in [("theme_mode", "dark"), ("active_page", "TỔNG QUAN"), ("user_role", None), ("user_name", "")]:
+for k, v in [("active_page", "TỔNG QUAN"), ("user_role", None), ("user_name", "")]:
     if k not in st.session_state:
         st.session_state[k] = v
 
-is_dark = st.session_state["theme_mode"] == "dark"
 T = {
-    "bg": "#0b1120" if is_dark else "#f4f6f9",
-    "sidebar_bg": "#0f172a" if is_dark else "#ffffff",
-    "card_bg": "#111827" if is_dark else "#ffffff",
-    "sub_card_bg": "#1e293b" if is_dark else "#f8fafc",
-    "border": "#1f2937" if is_dark else "#e2e8f0",
-    "input_border": "#334155" if is_dark else "#cbd5e1",
-    "text": "#f8fafc" if is_dark else "#0f172a",
-    "text_muted": "#94a3b8" if is_dark else "#475569",
-    "text_sub": "#64748b",
-    "grid": "#1f2937" if is_dark else "#e2e8f0",
-    "zero": "#475569" if is_dark else "#94a3b8",
-    "tick": "#cbd5e1" if is_dark else "#334155",
-    "pill_text": "#e2e8f0" if is_dark else "#1e293b",
-    "badge_bg": "rgba(16, 185, 129, 0.14)" if is_dark else "#ecfdf5",
-    "badge_text": "#6ee7b7" if is_dark else "#047857",
-    "shadow": "rgba(0, 0, 0, 0.3)" if is_dark else "rgba(15, 23, 42, 0.06)",
-    "bar_pos": "#10b981" if is_dark else "#157347",
-    "bar_neg": "#f43f5e" if is_dark else "#dc3545",
-    "line_color": "#38bdf8" if is_dark else "#0284c7",
-    "line_warn": "#fbbf24" if is_dark else "#d97706",
-    "logo_fill": "#ffffff" if is_dark else "#0f172a",
-    "logo_box_text": "#0b1120" if is_dark else "#ffffff",
+    "bg": "#0b1120", "sidebar_bg": "#0f172a", "card_bg": "#111827", "sub_card_bg": "#1e293b",
+    "border": "#1f2937", "input_border": "#334155", "text": "#f8fafc", "text_muted": "#94a3b8",
+    "text_sub": "#64748b", "grid": "#1f2937", "zero": "#475569", "tick": "#cbd5e1",
+    "pill_text": "#e2e8f0", "badge_bg": "rgba(16, 185, 129, 0.14)", "badge_text": "#6ee7b7",
+    "shadow": "rgba(0, 0, 0, 0.3)", "bar_pos": "#10b981", "bar_neg": "#f43f5e",
+    "line_color": "#38bdf8", "line_warn": "#fbbf24", "logo_fill": "#ffffff", "logo_box_text": "#0b1120",
 }
 
 st.markdown(f"""
@@ -77,24 +60,42 @@ button[data-testid="stExpandSidebarButton"], button[data-testid="stBaseButton-he
 [data-testid="stSidebar"] h3, [data-testid="stSidebar"] h4, [data-testid="stSidebar"] label p {{ color: {T['text']} !important; font-weight: 600 !important; }}
 [data-testid="stSidebar"] .stCaption {{ color: {T['text_muted']} !important; }}
 
+/* 5 nút điều hướng nổi bật */
 .st-key-nav_0 button, .st-key-nav_1 button, .st-key-nav_2 button, .st-key-nav_3 button, .st-key-nav_4 button {{
-    background-color: {T['sub_card_bg']} !important; color: {T['text_muted']} !important; border: 1px solid {T['input_border']} !important;
-    border-radius: 10px !important; font-size: 12.5px !important; font-weight: 700 !important; height: 42px !important;
-    box-shadow: 0 2px 6px {T['shadow']} !important;
+    background: linear-gradient(180deg, #273549 0%, #1e293b 100%) !important;
+    color: #f8fafc !important;
+    border: 1.5px solid #475569 !important;
+    border-radius: 10px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    height: 44px !important;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45) !important;
+    transition: all 0.2s ease !important;
+}}
+.st-key-nav_0 button:hover, .st-key-nav_1 button:hover, .st-key-nav_2 button:hover, .st-key-nav_3 button:hover, .st-key-nav_4 button:hover {{
+    border-color: #34d399 !important;
+    color: #34d399 !important;
+    background: #2d3e57 !important;
+    transform: translateY(-1px);
 }}
 .st-key-nav_active_0 button, .st-key-nav_active_1 button, .st-key-nav_active_2 button, .st-key-nav_active_3 button, .st-key-nav_active_4 button {{
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important; color: #0b1120 !important;
-    border: 1.5px solid #34d399 !important; border-radius: 10px !important; font-size: 12.5px !important;
-    font-weight: 800 !important; height: 42px !important; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35) !important;
+    background: linear-gradient(135deg, #34d399 0%, #10b981 100%) !important;
+    color: #022c22 !important;
+    border: 1.5px solid #6ee7b7 !important;
+    border-radius: 10px !important;
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    height: 44px !important;
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.55) !important;
 }}
+
 .st-key-btn_refresh button {{
-    background-color: {T['sub_card_bg']} !important; border: 1.5px solid #0284c7 !important; border-radius: 10px !important; height: 42px !important;
+    background-color: {T['sub_card_bg']} !important; border: 1.5px solid #0284c7 !important; border-radius: 10px !important; height: 44px !important;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338BDF8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.64-6.36'/%3E%3Cpolyline points='21 3 21 9 15 9'/%3E%3C/svg%3E") !important;
     background-repeat: no-repeat !important; background-position: center !important; background-size: 19px 19px !important;
 }}
 .st-key-btn_word button {{ background-color: #172554 !important; color: #fff !important; border: 1.5px solid #2b7cd3 !important; border-radius: 9px !important; font-weight: 700 !important; }}
 .st-key-btn_excel button {{ background-color: #052e16 !important; color: #fff !important; border: 1.5px solid #21a366 !important; border-radius: 9px !important; font-weight: 700 !important; }}
-.st-key-btn_theme_toggle button {{ background-color: {T['sub_card_bg']} !important; color: {T['text']} !important; border: 1.5px solid #10b981 !important; border-radius: 9px !important; font-weight: 700 !important; }}
 
 div[data-testid="stDownloadButton"] > button, div[data-testid="stFormSubmitButton"] > button, .st-key-btn_confirm_modal button {{
     background-color: #10b981 !important; color: #0b1120 !important; border: none !important; border-radius: 8px !important; font-weight: 700 !important;
@@ -167,7 +168,7 @@ def render_coolmate_logo(pad_left=46):
 
 
 # =====================================================================
-# CÁCH 1: MÀN HÌNH ĐĂNG NHẬP BẮT BUỘC TRƯỚC KHI VÀO HỆ THỐNG
+# MÀN HÌNH ĐĂNG NHẬP BẮT BUỘC
 # =====================================================================
 if not st.session_state["user_role"]:
     st.markdown("<div style='height:55px;'></div>", unsafe_allow_html=True)
@@ -176,9 +177,8 @@ if not st.session_state["user_role"]:
         with st.container(border=True):
             st.markdown(f"<div style='display:flex; justify-content:center; margin:12px 0 8px 0;'>{render_coolmate_logo(0)}</div>", unsafe_allow_html=True)
             st.markdown("<h3 style='text-align:center; margin-top:4px;'>ĐĂNG NHẬP HỆ THỐNG BÁO CÁO</h3>", unsafe_allow_html=True)
-            st.caption("Vui lòng đăng nhập bằng tài khoản Nhân viên hoặc Quản trị viên để truy cập.")
             with st.form("login_form"):
-                u_in = st.text_input("Tên đăng nhập", placeholder="admin hoặc nhanvien")
+                u_in = st.text_input("Tên đăng nhập", placeholder="Tên đăng nhập...")
                 p_in = st.text_input("Mật khẩu", type="password", placeholder="Nhập mật khẩu...")
                 if st.form_submit_button("Đăng nhập", use_container_width=True):
                     acc = ACCOUNTS.get(u_in.strip().lower())
@@ -188,7 +188,6 @@ if not st.session_state["user_role"]:
                         st.rerun()
                     else:
                         st.error("Sai tên đăng nhập hoặc mật khẩu!")
-            st.info("Tài khoản demo:\n- **Sếp (Duyệt đơn):** `admin` / `admin123`\n- **Nhân viên (Nhập đơn):** `nhanvien` / `123456`")
     st.stop()
 
 is_admin = st.session_state["user_role"] == "admin"
@@ -454,7 +453,7 @@ pending_queue = load_json_list(pending_path)
 last_update_time = update_history[0].get("Thời gian", "Chưa có") if update_history else "Chưa có giao dịch mới"
 
 # =====================================================================
-# 3. THANH SIDEBAR: TÀI KHOẢN + 7 BỘ LỌC + XUẤT BÁO CÁO + GIAO DIỆN
+# 3. THANH SIDEBAR: TÀI KHOẢN + 7 BỘ LỌC + XUẤT BÁO CÁO
 # =====================================================================
 with st.sidebar:
     st.markdown(f"#### {st.session_state['user_name']}")
@@ -479,12 +478,6 @@ with st.sidebar:
     with sb_w: clicked_word = st.button("Word", key="btn_word", use_container_width=True)
     with sb_e: clicked_excel = st.button("Excel", key="btn_excel", use_container_width=True)
     sidebar_dl_placeholder = st.empty()
-
-    st.divider()
-    st.markdown("#### Giao diện")
-    if st.button("Sáng" if is_dark else "Tối", key="btn_theme_toggle", use_container_width=True):
-        st.session_state["theme_mode"] = "light" if is_dark else "dark"
-        st.rerun()
 
 has_any_filter = any([sel_year, sel_quarter, sel_month, sel_cat, sel_reg, sel_chan, sel_promo])
 has_yearly_filter = any([sel_year, sel_cat, sel_reg, sel_chan, sel_promo])
