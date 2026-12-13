@@ -256,7 +256,7 @@ def load_and_clean_data(folder_path, cache_file, folder_sig):
         try:
             with open(cache_file, "rb") as f: cached = pickle.load(f)
             c_df, c_ret, c_audit = cached.get("df", pd.DataFrame()), cached.get("returns", pd.DataFrame()), cached.get("audit", {})
-            if cached.get("sig") == folder_sig and c_audit and "summary" in c_audit and "quantity" in c_df.columns:
+            if cached.get("sig") == folder_sig and c_audit and "summary" in c_audit and "Trạng thái" in c_audit["summary"].columns and "quantity" in c_df.columns:
                 return c_df, c_ret, c_audit
         except Exception: pass
 
@@ -378,7 +378,7 @@ def load_and_clean_data(folder_path, cache_file, folder_sig):
             "Dữ liệu sạch (Clean)": n_ord_clean,
             "Dữ liệu bị lọc (Rejected)": n_ord_rej,
             "Tỷ lệ giữ lại": f"{(n_ord_clean / n_ord_raw):.2%}" if n_ord_raw else "0%",
-            "Đối chiếu (Thô = Sạch + Bị lọc)": "Khớp 100%" if n_ord_raw == n_ord_clean + n_ord_rej else "Lệch",
+            "Trạng thái": "Khớp 100%" if n_ord_raw == n_ord_clean + n_ord_rej else "Lệch",
         },
         {
             "Bảng dữ liệu": "Chi tiết đơn (OrderItems)",
@@ -386,7 +386,7 @@ def load_and_clean_data(folder_path, cache_file, folder_sig):
             "Dữ liệu sạch (Clean)": n_it_clean,
             "Dữ liệu bị lọc (Rejected)": n_it_rej,
             "Tỷ lệ giữ lại": f"{(n_it_clean / n_it_raw):.2%}" if n_it_raw else "0%",
-            "Đối chiếu (Thô = Sạch + Bị lọc)": "Khớp 100%" if n_it_raw == n_it_clean + n_it_rej else "Lệch",
+            "Trạng thái": "Khớp 100%" if n_it_raw == n_it_clean + n_it_rej else "Lệch",
         },
     ])
     ord_reasons = orders_rejected["Ly_do_bi_loc"].value_counts().reset_index() if not orders_rejected.empty else pd.DataFrame(columns=["Ly_do_bi_loc", "count"])
@@ -932,50 +932,78 @@ elif page == "DỮ LIỆU PHÁT SINH":
                     st.divider()
         st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
-    # KHỐI ĐỐI CHIẾU & XUẤT DỮ LIỆU THÔ / SẠCH / BỊ LỌC (DATA AUDIT)
+    # KHỐI KIỂM TOÁN & ĐỐI CHIẾU DỮ LIỆU (BỐ CỤC CHUYÊN NGHIỆP)
     with st.container(border=True):
-        st.markdown("#### Kiểm toán & Đối chiếu dữ liệu (Thô = Sạch + Bị lọc)")
-        st.dataframe(audit_data["summary"], use_container_width=True, hide_index=True)
+        h_left, h_right = st.columns([2.2, 1.8], vertical_alignment="center")
+        with h_left:
+            st.markdown("#### Kiểm toán & Đối chiếu dữ liệu")
+        with h_right:
+            exp_c1, exp_c2 = st.columns(2, gap="small")
+            with exp_c1:
+                if st.button("Xuất Excel (.xlsx)", key="btn_gen_audit_xlsx", use_container_width=True):
+                    with st.spinner("Đang tạo Excel..."):
+                        st.session_state["audit_xlsx_bytes"] = build_audit_excel_bytes(audit_data)
+            with exp_c2:
+                if st.button("Xuất gói CSV (.zip)", key="btn_gen_audit_zip", use_container_width=True):
+                    with st.spinner("Đang đóng gói CSV..."):
+                        st.session_state["audit_zip_bytes"] = build_audit_zip_bytes(audit_data, df_main)
 
-        au_c1, au_c2 = st.columns([1, 1.4], gap="medium")
-        with au_c1:
-            st.markdown("**Chi tiết lý do bị lọc (Bảng Orders)**")
-            if not audit_data["ord_reasons"].empty:
-                st.dataframe(audit_data["ord_reasons"], use_container_width=True, hide_index=True)
-            else:
-                st.success("Không có dòng đơn hàng nào bị lọc.")
-        with au_c2:
-            st.markdown("**Xem trước dữ liệu bị lọc (100 dòng đầu)**")
+        if "audit_xlsx_bytes" in st.session_state or "audit_zip_bytes" in st.session_state:
+            dl_c1, dl_c2 = st.columns(2, gap="small")
+            with dl_c1:
+                if "audit_xlsx_bytes" in st.session_state:
+                    st.download_button(
+                        "Tải xuống Excel Kiểm toán (.xlsx)",
+                        data=st.session_state["audit_xlsx_bytes"],
+                        file_name="COOLMATE_Kiem_Toan_Du_Lieu.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True,
+                    )
+            with dl_c2:
+                if "audit_zip_bytes" in st.session_state:
+                    st.download_button(
+                        "Tải xuống gói CSV Kiểm toán (.zip)",
+                        data=st.session_state["audit_zip_bytes"],
+                        file_name="COOLMATE_Kiem_Toan_Full_CSV.zip",
+                        mime="application/zip",
+                        use_container_width=True,
+                    )
+
+        sum_df = audit_data["summary"]
+        ord_raw_n = int(sum_df.iloc[0]["Dữ liệu thô (Raw)"])
+        ord_clean_n = int(sum_df.iloc[0]["Dữ liệu sạch (Clean)"])
+        ord_rej_n = int(sum_df.iloc[0]["Dữ liệu bị lọc (Rejected)"])
+        ord_rate = sum_df.iloc[0]["Tỷ lệ giữ lại"]
+
+        m_cols = st.columns(4, gap="small")
+        for col, (lbl, val, sub, cls) in zip(m_cols, [
+            ("TỔNG ĐƠN THÔ (RAW)", f"{ord_raw_n:,}", "Đọc từ thư mục Data_Sales", ""),
+            ("ĐƠN SẠCH HỢP LỆ", f"{ord_clean_n:,}", "Đưa vào tính 18 KPI & Biểu đồ", ""),
+            ("ĐƠN BỊ LỌC LOẠI", f"{ord_rej_n:,}", "Trùng mã / Trạng thái không hợp lệ", "kpi-card-amber"),
+            ("TỶ LỆ DỮ LIỆU SẠCH", f"{ord_rate}", "Đối chiếu chuẩn 100%", "kpi-card-blue"),
+        ]):
+            with col:
+                st.markdown(f"<div class='kpi-card {cls}'><div class='kpi-label'>{lbl}</div><div class='kpi-value'>{val}</div><div class='kpi-sub'>{sub}</div></div>", unsafe_allow_html=True)
+
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+
+        tab_sum, tab_rej = st.tabs(["Tổng hợp & Lý do bị lọc", "Xem trước dữ liệu bị lọc (100 dòng đầu)"])
+        with tab_sum:
+            t_left, t_right = st.columns([1.45, 1], gap="medium")
+            with t_left:
+                st.caption("Bảng đối chiếu tổng hợp (Orders & OrderItems)")
+                st.dataframe(audit_data["summary"], use_container_width=True, hide_index=True, height=115)
+            with t_right:
+                st.caption("Phân loại lý do bị lọc (Bảng Orders)")
+                if not audit_data["ord_reasons"].empty:
+                    st.dataframe(audit_data["ord_reasons"], use_container_width=True, hide_index=True, height=115)
+                else:
+                    st.success("Không có dòng đơn hàng nào bị lọc.")
+        with tab_rej:
             if not audit_data["orders_rejected"].empty:
-                st.dataframe(audit_data["orders_rejected"].head(100), use_container_width=True, hide_index=True, height=190)
+                st.dataframe(audit_data["orders_rejected"].head(100), use_container_width=True, hide_index=True, height=260)
             else:
                 st.info("Danh sách dữ liệu bị lọc đang trống.")
-
-        exp_c1, exp_c2 = st.columns(2, gap="medium")
-        with exp_c1:
-            if st.button("Tạo tệp Excel Kiểm toán (Thô / Sạch / Bị lọc)", key="btn_gen_audit_xlsx", use_container_width=True):
-                with st.spinner("Đang xuất tệp Excel kiểm toán (5 sheet)..."):
-                    st.session_state["audit_xlsx_bytes"] = build_audit_excel_bytes(audit_data)
-            if "audit_xlsx_bytes" in st.session_state:
-                st.download_button(
-                    "Tải xuống Excel Kiểm toán (.xlsx)",
-                    data=st.session_state["audit_xlsx_bytes"],
-                    file_name="COOLMATE_Kiem_Toan_Tho_Sach_BiLoc.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True,
-                )
-        with exp_c2:
-            if st.button("Tạo gói CSV Kiểm toán đầy đủ (.zip)", key="btn_gen_audit_zip", use_container_width=True):
-                with st.spinner("Đang đóng gói trọn bộ CSV (Orders & OrderItems)..."):
-                    st.session_state["audit_zip_bytes"] = build_audit_zip_bytes(audit_data, df_main)
-            if "audit_zip_bytes" in st.session_state:
-                st.download_button(
-                    "Tải xuống gói CSV Kiểm toán (.zip)",
-                    data=st.session_state["audit_zip_bytes"],
-                    file_name="COOLMATE_Kiem_Toan_Full_CSV.zip",
-                    mime="application/zip",
-                    use_container_width=True,
-                )
 
     st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
