@@ -5,6 +5,7 @@ import json
 import base64
 import shutil
 import pickle
+import zipfile
 from datetime import datetime, date
 import pandas as pd
 import numpy as np
@@ -60,32 +61,19 @@ button[data-testid="stExpandSidebarButton"], button[data-testid="stBaseButton-he
 [data-testid="stSidebar"] h3, [data-testid="stSidebar"] h4, [data-testid="stSidebar"] label p {{ color: {T['text']} !important; font-weight: 600 !important; }}
 [data-testid="stSidebar"] .stCaption {{ color: {T['text_muted']} !important; }}
 
-/* 5 nút điều hướng nổi bật */
 .st-key-nav_0 button, .st-key-nav_1 button, .st-key-nav_2 button, .st-key-nav_3 button, .st-key-nav_4 button {{
     background: linear-gradient(180deg, #273549 0%, #1e293b 100%) !important;
-    color: #f8fafc !important;
-    border: 1.5px solid #475569 !important;
-    border-radius: 10px !important;
-    font-size: 13px !important;
-    font-weight: 700 !important;
-    height: 44px !important;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45) !important;
-    transition: all 0.2s ease !important;
+    color: #f8fafc !important; border: 1.5px solid #475569 !important; border-radius: 10px !important;
+    font-size: 13px !important; font-weight: 700 !important; height: 44px !important;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45) !important; transition: all 0.2s ease !important;
 }}
 .st-key-nav_0 button:hover, .st-key-nav_1 button:hover, .st-key-nav_2 button:hover, .st-key-nav_3 button:hover, .st-key-nav_4 button:hover {{
-    border-color: #34d399 !important;
-    color: #34d399 !important;
-    background: #2d3e57 !important;
-    transform: translateY(-1px);
+    border-color: #34d399 !important; color: #34d399 !important; background: #2d3e57 !important; transform: translateY(-1px);
 }}
 .st-key-nav_active_0 button, .st-key-nav_active_1 button, .st-key-nav_active_2 button, .st-key-nav_active_3 button, .st-key-nav_active_4 button {{
     background: linear-gradient(135deg, #34d399 0%, #10b981 100%) !important;
-    color: #022c22 !important;
-    border: 1.5px solid #6ee7b7 !important;
-    border-radius: 10px !important;
-    font-size: 13px !important;
-    font-weight: 800 !important;
-    height: 44px !important;
+    color: #022c22 !important; border: 1.5px solid #6ee7b7 !important; border-radius: 10px !important;
+    font-size: 13px !important; font-weight: 800 !important; height: 44px !important;
     box-shadow: 0 0 18px rgba(16, 185, 129, 0.55) !important;
 }}
 
@@ -194,7 +182,7 @@ is_admin = st.session_state["user_role"] == "admin"
 
 
 # =====================================================================
-# 2. HÀM XỬ LÝ DỮ LIỆU, HÀNG ĐỢI DUYỆT ĐƠN & LỊCH SỬ
+# 2. HÀM XỬ LÝ DỮ LIỆU, KIỂM TOÁN THÔ/SẠCH/BỊ LỌC & DUYỆT ĐƠN
 # =====================================================================
 def fmt_short(v):
     av = abs(v)
@@ -261,15 +249,15 @@ def get_folder_signature(folder_path):
                  for f in sorted(glob.glob(os.path.join(folder_path, "*.xlsx"))) if not os.path.basename(f).startswith("~$"))
 
 
-@st.cache_data(show_spinner="Đang nạp và tối ưu dữ liệu từ thư mục Data_Sales...")
+@st.cache_data(show_spinner="Đang nạp, làm sạch và kiểm toán dữ liệu từ thư mục Data_Sales...")
 def load_and_clean_data(folder_path, cache_file, folder_sig):
-    if not folder_sig: return pd.DataFrame(), pd.DataFrame()
+    if not folder_sig: return pd.DataFrame(), pd.DataFrame(), {}
     if os.path.exists(cache_file):
         try:
             with open(cache_file, "rb") as f: cached = pickle.load(f)
-            c_df, c_ret = cached.get("df", pd.DataFrame()), cached.get("returns", pd.DataFrame())
-            if cached.get("sig") == folder_sig and "quantity" in c_df.columns and "cogs_total" in c_df.columns and (c_ret.empty or "Quarter" in c_ret.columns):
-                return c_df, c_ret
+            c_df, c_ret, c_audit = cached.get("df", pd.DataFrame()), cached.get("returns", pd.DataFrame()), cached.get("audit", {})
+            if cached.get("sig") == folder_sig and c_audit and "summary" in c_audit and "quantity" in c_df.columns:
+                return c_df, c_ret, c_audit
         except Exception: pass
 
     orders_list, items_list, products_list, geo_list, promos_list, returns_list = [], [], [], [], [], []
@@ -278,10 +266,14 @@ def load_and_clean_data(folder_path, cache_file, folder_sig):
         sheets = {s.lower(): s for s in xls.sheet_names}
         if "orders" in sheets:
             d = pd.read_excel(xls, sheet_name=sheets["orders"], usecols=["order_id", "order_date", "zip", "order_status", "order_source"])
-            if not d.empty: orders_list.append(d)
+            if not d.empty:
+                d["nguon_tep"] = name
+                orders_list.append(d)
         if "orderitems" in sheets:
             d = pd.read_excel(xls, sheet_name=sheets["orderitems"], usecols=["order_id", "product_id", "quantity", "unit_price", "discount_amount", "promo_id"])
-            if not d.empty: items_list.append(d)
+            if not d.empty:
+                d["nguon_tep"] = name
+                items_list.append(d)
         if "products" in sheets:
             d = pd.read_excel(xls, sheet_name=sheets["products"], usecols=["product_id", "category", "price", "cogs"])
             if not d.empty: products_list.append(d)
@@ -295,15 +287,43 @@ def load_and_clean_data(folder_path, cache_file, folder_sig):
             d = pd.read_excel(xls, sheet_name=sheets["returns"], usecols=["return_id", "order_id", "return_reason", "refund_amount"])
             if not d.empty: returns_list.append(d)
 
-    if not orders_list or not items_list: return pd.DataFrame(), pd.DataFrame()
-    orders = pd.concat(orders_list, ignore_index=True).drop_duplicates(subset=["order_id"])
-    items = pd.concat(items_list, ignore_index=True)
+    if not orders_list or not items_list: return pd.DataFrame(), pd.DataFrame(), {}
+
+    # --- 1. KIỂM TOÁN BẢNG ORDERS (THÔ = SẠCH + BỊ LỌC) ---
+    orders_raw = pd.concat(orders_list, ignore_index=True)
+    ord_dup_mask = orders_raw.duplicated(subset=["order_id"], keep="first")
+    ord_status_low = orders_raw["order_status"].astype(str).str.strip().str.lower()
+    ord_invalid_mask = (~ord_dup_mask) & ord_status_low.isin(["cancelled", "created"])
+    ord_rej_mask = ord_dup_mask | ord_invalid_mask
+
+    orders_rejected = orders_raw.loc[ord_rej_mask].copy()
+    orders_rejected["Ly_do_bi_loc"] = np.where(
+        ord_dup_mask.loc[ord_rej_mask],
+        "Trùng mã order_id",
+        "Trạng thái không hợp lệ (" + orders_raw.loc[ord_rej_mask, "order_status"].astype(str) + ")"
+    )
+    orders = orders_raw.loc[~ord_rej_mask].copy()
+
+    # --- 2. KIỂM TOÁN BẢNG ORDERITEMS (THÔ = SẠCH + BỊ LỌC) ---
+    items_raw = pd.concat(items_list, ignore_index=True)
+    valid_oids = set(pd.to_numeric(orders["order_id"], errors="coerce").dropna().unique())
+    item_oid_num = pd.to_numeric(items_raw["order_id"], errors="coerce")
+    item_valid_mask = item_oid_num.isin(valid_oids)
+
+    items_rejected = items_raw.loc[~item_valid_mask].copy()
+    ord_dedup_map = orders_raw.drop_duplicates(subset=["order_id"])
+    status_lookup = dict(zip(pd.to_numeric(ord_dedup_map["order_id"], errors="coerce"), ord_dedup_map["order_status"].astype(str)))
+    items_rejected["Ly_do_bi_loc"] = item_oid_num.loc[~item_valid_mask].map(
+        lambda x: f"Thuộc đơn bị loại ({status_lookup[x]})" if x in status_lookup else "Không khớp mã order_id hợp lệ"
+    )
+    items = items_raw.loc[item_valid_mask].copy()
+
     products = pd.concat(products_list, ignore_index=True).drop_duplicates(subset=["product_id"]) if products_list else pd.DataFrame()
     geo = pd.concat(geo_list, ignore_index=True).drop_duplicates(subset=["zip"]) if geo_list else pd.DataFrame()
     promos = pd.concat(promos_list, ignore_index=True).drop_duplicates(subset=["promo_id"]) if promos_list else pd.DataFrame()
     returns = pd.concat(returns_list, ignore_index=True).drop_duplicates(subset=["return_id"]) if returns_list else pd.DataFrame()
 
-    orders = orders[~orders["order_status"].astype(str).str.lower().isin(["cancelled", "created"])].copy()
+    # --- 3. CHUẨN HÓA DỮ LIỆU SẠCH CHO DASHBOARD ---
     orders["order_date"] = pd.to_datetime(orders["order_date"])
     orders["Year"] = orders["order_date"].dt.year.astype("int16")
     orders["Quarter"] = "Q" + orders["order_date"].dt.quarter.astype(str)
@@ -348,10 +368,45 @@ def load_and_clean_data(folder_path, cache_file, folder_sig):
         returns = returns.merge(orders[["order_id", "Year", "Quarter", "YearMonth"]], on="order_id", how="inner")[["order_id", "Year", "Quarter", "YearMonth", "return_reason", "refund_amount"]].copy()
         returns["return_reason"] = returns["return_reason"].astype("category")
 
+    # --- 4. TỔNG HỢP BẢNG ĐỐI CHIẾU KIỂM TOÁN ---
+    n_ord_raw, n_ord_clean, n_ord_rej = len(orders_raw), len(orders), len(orders_rejected)
+    n_it_raw, n_it_clean, n_it_rej = len(items_raw), len(df), len(items_rejected)
+    audit_summary = pd.DataFrame([
+        {
+            "Bảng dữ liệu": "Đơn hàng (Orders)",
+            "Dữ liệu thô (Raw)": n_ord_raw,
+            "Dữ liệu sạch (Clean)": n_ord_clean,
+            "Dữ liệu bị lọc (Rejected)": n_ord_rej,
+            "Tỷ lệ giữ lại": f"{(n_ord_clean / n_ord_raw):.2%}" if n_ord_raw else "0%",
+            "Đối chiếu (Thô = Sạch + Bị lọc)": "Khớp 100%" if n_ord_raw == n_ord_clean + n_ord_rej else "Lệch",
+        },
+        {
+            "Bảng dữ liệu": "Chi tiết đơn (OrderItems)",
+            "Dữ liệu thô (Raw)": n_it_raw,
+            "Dữ liệu sạch (Clean)": n_it_clean,
+            "Dữ liệu bị lọc (Rejected)": n_it_rej,
+            "Tỷ lệ giữ lại": f"{(n_it_clean / n_it_raw):.2%}" if n_it_raw else "0%",
+            "Đối chiếu (Thô = Sạch + Bị lọc)": "Khớp 100%" if n_it_raw == n_it_clean + n_it_rej else "Lệch",
+        },
+    ])
+    ord_reasons = orders_rejected["Ly_do_bi_loc"].value_counts().reset_index() if not orders_rejected.empty else pd.DataFrame(columns=["Ly_do_bi_loc", "count"])
+    ord_reasons.columns = ["Lý do bị lọc (Orders)", "Số dòng bị loại"]
+
+    audit_data = {
+        "summary": audit_summary,
+        "ord_reasons": ord_reasons,
+        "orders_raw": orders_raw,
+        "orders_clean": orders[["order_id", "order_date", "zip", "order_status", "order_source", "region", "channel_group", "nguon_tep"]],
+        "orders_rejected": orders_rejected,
+        "items_raw": items_raw,
+        "items_rejected": items_rejected,
+    }
+
     try:
-        with open(cache_file, "wb") as f: pickle.dump({"sig": folder_sig, "df": df, "returns": returns}, f, protocol=pickle.HIGHEST_PROTOCOL)
+        with open(cache_file, "wb") as f:
+            pickle.dump({"sig": folder_sig, "df": df, "returns": returns, "audit": audit_data}, f, protocol=pickle.HIGHEST_PROTOCOL)
     except Exception: pass
-    return df, returns
+    return df, returns, audit_data
 
 
 def _load_existing_manual_sheets():
@@ -408,7 +463,7 @@ def commit_transaction_to_dashboard(kind, p):
     if kind == "return":
         rid = save_return_transaction(p)
         ts = append_update_history("Trả hàng", f"{rid} | Đơn #{int(p['order_id'])} | -{float(p['refund_amount']):,.0f}", "Đã duyệt")
-        return f"Đã duyệt & tích hợp ĐƠN TRẢ HÀNG {rid} lúc {ts} (đã trừ Doanh thu & Lợi nhuận)."
+        return f"Đã duyệt & tích hợp ĐƠN TRẢ HÀNG {rid} lúc {ts}."
     if kind == "excel":
         os.makedirs(data_dir, exist_ok=True)
         dest_path = os.path.join(data_dir, p["file_name"])
@@ -419,6 +474,38 @@ def commit_transaction_to_dashboard(kind, p):
         ts = append_update_history("Tải tệp Excel (.xlsx)", f"Tệp: {p['file_name']} ({p['file_size_kb']:,.1f} KB)", "Đã duyệt")
         return f"Đã duyệt & nạp tệp '{p['file_name']}' lúc {ts} vào Dashboard."
     return "Đã cập nhật."
+
+
+def build_audit_excel_bytes(audit_dict):
+    from openpyxl import Workbook
+    wb = Workbook(write_only=True)
+    for s_name, df_s in [
+        ("Tong_Hop_Kiem_Toan", audit_dict["summary"]),
+        ("Ly_Do_Bi_Loc", audit_dict["ord_reasons"]),
+        ("Du_Lieu_Tho_Orders", audit_dict["orders_raw"]),
+        ("Du_Lieu_Sach_Orders", audit_dict["orders_clean"]),
+        ("Du_Lieu_Bi_Loc_Orders", audit_dict["orders_rejected"]),
+    ]:
+        ws = wb.create_sheet(title=s_name)
+        ws.append(list(df_s.columns))
+        for row in df_s.astype(object).where(pd.notna(df_s), "").itertuples(index=False, name=None):
+            ws.append(list(row))
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def build_audit_zip_bytes(audit_dict, df_clean_all):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("1_Tong_Hop_Kiem_Toan.csv", audit_dict["summary"].to_csv(index=False).encode("utf-8-sig"))
+        zf.writestr("2_Orders_Tho_Raw.csv", audit_dict["orders_raw"].to_csv(index=False).encode("utf-8-sig"))
+        zf.writestr("3_Orders_Sach_Clean.csv", audit_dict["orders_clean"].to_csv(index=False).encode("utf-8-sig"))
+        zf.writestr("4_Orders_Bi_Loc_Rejected.csv", audit_dict["orders_rejected"].to_csv(index=False).encode("utf-8-sig"))
+        zf.writestr("5_OrderItems_Tho_Raw.csv", audit_dict["items_raw"].to_csv(index=False).encode("utf-8-sig"))
+        zf.writestr("6_OrderItems_Sach_Clean.csv", df_clean_all.to_csv(index=False).encode("utf-8-sig"))
+        zf.writestr("7_OrderItems_Bi_Loc_Rejected.csv", audit_dict["items_rejected"].to_csv(index=False).encode("utf-8-sig"))
+    return out.getvalue()
 
 
 @st.dialog("OVERVIEW", width="large")
@@ -443,7 +530,7 @@ def open_overview_dialog(ptx):
 
 
 current_sig = get_folder_signature(data_dir)
-df_main, returns = load_and_clean_data(data_dir, cache_path, current_sig)
+df_main, returns, audit_data = load_and_clean_data(data_dir, cache_path, current_sig)
 if df_main.empty:
     st.error("Không tìm thấy dữ liệu hợp lệ trong thư mục 'Data_Sales'.")
     st.stop()
@@ -501,26 +588,16 @@ def apply_filters(df, ignore_quarter_month=False):
 df_filtered = apply_filters(df_main, ignore_quarter_month=False)
 df_yearly_base = apply_filters(df_main, ignore_quarter_month=True)
 df_ret_filtered = returns if not has_any_filter else (returns[returns["order_id"].isin(df_filtered["order_id"].unique())] if (not returns.empty and not df_filtered.empty) else pd.DataFrame(columns=["order_id", "Year", "Quarter", "YearMonth", "return_reason", "refund_amount"]))
-df_ret_yearly = returns if not has_yearly_filter else (returns[returns["order_id"].isin(df_yearly_base["order_id"].unique())] if (not returns.empty and not df_yearly_base.empty) else pd.DataFrame(columns=["order_id", "Year", "Quarter", "YearMonth", "return_reason", "refund_amount"]))
+
 # =====================================================================
-# 4. TÍNH TOÁN 18 KPI & 8 BIỂU ĐỒ (DATA LABEL) — ĐỒNG BỘ 100% VỚI EXCEL
+# 4. TÍNH TOÁN 18 KPI & 8 BIỂU ĐỒ (ĐỒNG BỘ 100% VỚI EXCEL)
 # =====================================================================
-monthly = df_filtered.groupby("YearMonth", as_index=False, observed=True).agg(
-    net_revenue=("net_revenue", "sum"),
-    gross_profit=("gross_profit", "sum"),
-    orders=("order_id", "nunique")
-).sort_values("YearMonth")
+monthly = df_filtered.groupby("YearMonth", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum"), orders=("order_id", "nunique")).sort_values("YearMonth")
 monthly["margin"] = np.where(monthly["net_revenue"] != 0, monthly["gross_profit"] / monthly["net_revenue"], 0)
 monthly["aov"] = np.where(monthly["orders"] != 0, monthly["net_revenue"] / monthly["orders"], 0)
 
-quarterly = df_filtered.groupby("Quarter", as_index=False, observed=True).agg(
-    net_revenue=("net_revenue", "sum"),
-    gross_profit=("gross_profit", "sum")
-).sort_values("Quarter")
-
-yearly = df_yearly_base.groupby("Year", as_index=False, observed=True).agg(
-    net_revenue=("net_revenue", "sum")
-).sort_values("Year")
+quarterly = df_filtered.groupby("Quarter", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("Quarter")
+yearly = df_yearly_base.groupby("Year", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum")).sort_values("Year")
 yearly["yoy"] = yearly["net_revenue"].pct_change()
 yearly_yoy = yearly.dropna(subset=["yoy"])
 
@@ -577,6 +654,7 @@ top_6_kpis = [
     ("GIÁ TRỊ ĐƠN TB (AOV)", f"{aov:,.0f}", "Doanh thu TB mỗi đơn"),
     ("TỶ LỆ GIẢM GIÁ THỰC", f"{discount_rate:.1%}", "So với tổng giá niêm yết"),
 ]
+
 cat_agg = df_filtered.groupby("category", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
 reg_agg = df_filtered.groupby("region", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
 chan_agg = df_filtered.groupby("channel_group", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
@@ -854,6 +932,53 @@ elif page == "DỮ LIỆU PHÁT SINH":
                     st.divider()
         st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
+    # KHỐI ĐỐI CHIẾU & XUẤT DỮ LIỆU THÔ / SẠCH / BỊ LỌC (DATA AUDIT)
+    with st.container(border=True):
+        st.markdown("#### Kiểm toán & Đối chiếu dữ liệu (Thô = Sạch + Bị lọc)")
+        st.dataframe(audit_data["summary"], use_container_width=True, hide_index=True)
+
+        au_c1, au_c2 = st.columns([1, 1.4], gap="medium")
+        with au_c1:
+            st.markdown("**Chi tiết lý do bị lọc (Bảng Orders)**")
+            if not audit_data["ord_reasons"].empty:
+                st.dataframe(audit_data["ord_reasons"], use_container_width=True, hide_index=True)
+            else:
+                st.success("Không có dòng đơn hàng nào bị lọc.")
+        with au_c2:
+            st.markdown("**Xem trước dữ liệu bị lọc (100 dòng đầu)**")
+            if not audit_data["orders_rejected"].empty:
+                st.dataframe(audit_data["orders_rejected"].head(100), use_container_width=True, hide_index=True, height=190)
+            else:
+                st.info("Danh sách dữ liệu bị lọc đang trống.")
+
+        exp_c1, exp_c2 = st.columns(2, gap="medium")
+        with exp_c1:
+            if st.button("Tạo tệp Excel Kiểm toán (Thô / Sạch / Bị lọc)", key="btn_gen_audit_xlsx", use_container_width=True):
+                with st.spinner("Đang xuất tệp Excel kiểm toán (5 sheet)..."):
+                    st.session_state["audit_xlsx_bytes"] = build_audit_excel_bytes(audit_data)
+            if "audit_xlsx_bytes" in st.session_state:
+                st.download_button(
+                    "Tải xuống Excel Kiểm toán (.xlsx)",
+                    data=st.session_state["audit_xlsx_bytes"],
+                    file_name="COOLMATE_Kiem_Toan_Tho_Sach_BiLoc.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                )
+        with exp_c2:
+            if st.button("Tạo gói CSV Kiểm toán đầy đủ (.zip)", key="btn_gen_audit_zip", use_container_width=True):
+                with st.spinner("Đang đóng gói trọn bộ CSV (Orders & OrderItems)..."):
+                    st.session_state["audit_zip_bytes"] = build_audit_zip_bytes(audit_data, df_main)
+            if "audit_zip_bytes" in st.session_state:
+                st.download_button(
+                    "Tải xuống gói CSV Kiểm toán (.zip)",
+                    data=st.session_state["audit_zip_bytes"],
+                    file_name="COOLMATE_Kiem_Toan_Full_CSV.zip",
+                    mime="application/zip",
+                    use_container_width=True,
+                )
+
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+
     in_col1, in_col2 = st.columns([1.25, 1], gap="large")
     with in_col1:
         with st.container(border=True):
@@ -902,7 +1027,7 @@ elif page == "DỮ LIỆU PHÁT SINH":
                             open_overview_dialog({
                                 "kind": "return", "title": "ĐƠN BỊ TRẢ HÀNG",
                                 "payload": {"order_id": int(ret_oid), "return_date": ret_date, "return_reason": ret_reason, "return_qty": int(ret_qty), "refund_amount": float(ret_refund)},
-                                "overview_fields": {"Phân loại": "Đơn bị trả hàng", "Mã đơn gốc": f"#{int(ret_oid)}", "Ngày trả hàng": ret_date.strftime("%d/%m/%Y"), "Lý do trả": ret_reason, "Số lượng trả": f"{int(ret_qty):,}", "Giảm Doanh thu & Lợi nhuận": f"-{ret_refund:,.0f}"}
+                                "overview_fields": {"Phân loại": "Đơn bị trả hàng", "Mã đơn gốc": f"#{int(ret_oid)}", "Ngày trả hàng": ret_date.strftime("%d/%m/%Y"), "Lý do trả": ret_reason, "Số lượng trả": f"{int(ret_qty):,}", "Tiền hoàn trả": f"{ret_refund:,.0f}"}
                             })
 
     with in_col2:
