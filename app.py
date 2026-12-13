@@ -502,38 +502,25 @@ df_filtered = apply_filters(df_main, ignore_quarter_month=False)
 df_yearly_base = apply_filters(df_main, ignore_quarter_month=True)
 df_ret_filtered = returns if not has_any_filter else (returns[returns["order_id"].isin(df_filtered["order_id"].unique())] if (not returns.empty and not df_filtered.empty) else pd.DataFrame(columns=["order_id", "Year", "Quarter", "YearMonth", "return_reason", "refund_amount"]))
 df_ret_yearly = returns if not has_yearly_filter else (returns[returns["order_id"].isin(df_yearly_base["order_id"].unique())] if (not returns.empty and not df_yearly_base.empty) else pd.DataFrame(columns=["order_id", "Year", "Quarter", "YearMonth", "return_reason", "refund_amount"]))
-
 # =====================================================================
-# 4. TÍNH TOÁN 18 KPI & 8 BIỂU ĐỒ (DATA LABEL)
+# 4. TÍNH TOÁN 18 KPI & 8 BIỂU ĐỒ (DATA LABEL) — ĐỒNG BỘ 100% VỚI EXCEL
 # =====================================================================
-monthly = df_filtered.groupby("YearMonth", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum"), orders=("order_id", "nunique")).sort_values("YearMonth")
-if not df_ret_filtered.empty and "YearMonth" in df_ret_filtered.columns:
-    ret_m = df_ret_filtered.groupby("YearMonth", as_index=False, observed=True).agg(refund_amount=("refund_amount", "sum"))
-    monthly["ym_s"], ret_m["ym_s"] = monthly["YearMonth"].astype(str), ret_m["YearMonth"].astype(str)
-    monthly = monthly.merge(ret_m[["ym_s", "refund_amount"]], on="ym_s", how="left")
-    monthly["refund_amount"] = monthly["refund_amount"].fillna(0.0)
-    monthly["net_revenue"] -= monthly["refund_amount"]
-    monthly["gross_profit"] -= monthly["refund_amount"]
-    monthly = monthly.drop(columns=["ym_s", "refund_amount"])
+monthly = df_filtered.groupby("YearMonth", as_index=False, observed=True).agg(
+    net_revenue=("net_revenue", "sum"),
+    gross_profit=("gross_profit", "sum"),
+    orders=("order_id", "nunique")
+).sort_values("YearMonth")
 monthly["margin"] = np.where(monthly["net_revenue"] != 0, monthly["gross_profit"] / monthly["net_revenue"], 0)
 monthly["aov"] = np.where(monthly["orders"] != 0, monthly["net_revenue"] / monthly["orders"], 0)
 
-quarterly = df_filtered.groupby("Quarter", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("Quarter")
-if not df_ret_filtered.empty and "Quarter" in df_ret_filtered.columns:
-    ret_q = df_ret_filtered.groupby("Quarter", as_index=False, observed=True).agg(refund_amount=("refund_amount", "sum"))
-    quarterly = quarterly.merge(ret_q, on="Quarter", how="left")
-    quarterly["refund_amount"] = quarterly["refund_amount"].fillna(0.0)
-    quarterly["net_revenue"] -= quarterly["refund_amount"]
-    quarterly["gross_profit"] -= quarterly["refund_amount"]
-    quarterly = quarterly.drop(columns=["refund_amount"])
+quarterly = df_filtered.groupby("Quarter", as_index=False, observed=True).agg(
+    net_revenue=("net_revenue", "sum"),
+    gross_profit=("gross_profit", "sum")
+).sort_values("Quarter")
 
-yearly = df_yearly_base.groupby("Year", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum")).sort_values("Year")
-if not df_ret_yearly.empty and "Year" in df_ret_yearly.columns:
-    ret_y = df_ret_yearly.groupby("Year", as_index=False, observed=True).agg(refund_amount=("refund_amount", "sum"))
-    yearly = yearly.merge(ret_y, on="Year", how="left")
-    yearly["refund_amount"] = yearly["refund_amount"].fillna(0.0)
-    yearly["net_revenue"] -= yearly["refund_amount"]
-    yearly = yearly.drop(columns=["refund_amount"])
+yearly = df_yearly_base.groupby("Year", as_index=False, observed=True).agg(
+    net_revenue=("net_revenue", "sum")
+).sort_values("Year")
 yearly["yoy"] = yearly["net_revenue"].pct_change()
 yearly_yoy = yearly.dropna(subset=["yoy"])
 
@@ -541,10 +528,10 @@ list_rev = df_filtered["list_revenue"].sum()
 sales_net_before_ret = df_filtered["net_revenue"].sum()
 total_discount = list_rev - sales_net_before_ret
 total_refund = df_ret_filtered["refund_amount"].sum() if not df_ret_filtered.empty else 0.0
-net_rev = sales_net_before_ret - total_refund
+net_rev = sales_net_before_ret
 latest_yoy = float(yearly_yoy["yoy"].iloc[-1]) if not yearly_yoy.empty else 0.0
 total_cogs = df_filtered["cogs_total"].sum()
-gross_profit = df_filtered["gross_profit"].sum() - total_refund
+gross_profit = df_filtered["gross_profit"].sum()
 profit_margin = (gross_profit / net_rev) if net_rev != 0 else 0.0
 cogs_rate = (total_cogs / sales_net_before_ret) if sales_net_before_ret != 0 else 0.0
 discount_rate = (total_discount / list_rev) if list_rev != 0 else 0.0
@@ -561,13 +548,13 @@ kpi_group_1 = [
     ("2. TỔNG TIỀN CHIẾT KHẤU", f"{total_discount:,.0f}", "Giá niêm yết − Doanh thu bán"),
     ("3. DOANH THU TRƯỚC HOÀN", f"{sales_net_before_ret:,.0f}", "Doanh thu sau chiết khấu"),
     ("4. TỔNG TIỀN HOÀN TRẢ", f"{total_refund:,.0f}", "Tổng hoàn tiền đơn trả"),
-    ("5. DOANH THU THUẦN", f"{net_rev:,.0f}", "Sau chiết khấu & hoàn trả"),
+    ("5. DOANH THU THUẦN", f"{net_rev:,.0f}", "Sau chiết khấu"),
     ("6. TĂNG TRƯỞNG YOY GẦN NHẤT", f"{latest_yoy:+.1%}", "So với năm liền trước"),
 ]
 kpi_group_2 = [
     ("7. TỔNG GIÁ VỐN (COGS)", f"{total_cogs:,.0f}", "Tổng SL × Giá vốn đơn vị"),
     ("8. LỢI NHUẬN GỘP", f"{gross_profit:,.0f}", "Doanh thu thuần − Giá vốn"),
-    ("9. BIÊN LỢI NHUẬN GỘP", f"{profit_margin:.1%}", "Lợi nhuận gộp / Doanh thu thuần"),
+    ("9. BIÊN LỢI NHUẬN GỘP", f"{profit_margin:.2%}", "Lợi nhuận gộp / Doanh thu thuần"),
     ("10. TỶ LỆ GIÁ VỐN", f"{cogs_rate:.1%}", "Giá vốn / Doanh thu bán"),
     ("11. TỶ LỆ GIẢM GIÁ THỰC", f"{discount_rate:.1%}", "Chiết khấu / Giá niêm yết"),
     ("12. LỢI NHUẬN TB / ĐƠN", f"{gp_per_order:,.0f}", "Lợi nhuận gộp / Số đơn"),
@@ -583,14 +570,13 @@ kpi_group_3 = [
 all_18_kpis = kpi_group_1 + kpi_group_2 + kpi_group_3
 kpi_18_df = pd.DataFrame([(t, v, s) for t, v, s in all_18_kpis], columns=["Chỉ số KPI (18 bảng)", "Giá trị", "Diễn giải / Công thức"])
 top_6_kpis = [
-    ("DOANH THU THUẦN", f"{net_rev:,.0f}", "Sau chiết khấu & hoàn trả"),
+    ("DOANH THU THUẦN", f"{net_rev:,.0f}", "Sau chiết khấu"),
     ("LỢI NHUẬN GỘP", f"{gross_profit:,.0f}", "Doanh thu thuần trừ giá vốn"),
-    ("BIÊN LỢI NHUẬN", f"{profit_margin:.1%}", "Tỷ suất sinh lời gộp"),
+    ("BIÊN LỢI NHUẬN", f"{profit_margin:.2%}", "Tỷ suất sinh lời gộp"),
     ("SỐ ĐƠN HÀNG", f"{order_count:,.0f}", "Đơn hợp lệ không trùng lặp"),
     ("GIÁ TRỊ ĐƠN TB (AOV)", f"{aov:,.0f}", "Doanh thu TB mỗi đơn"),
     ("TỶ LỆ GIẢM GIÁ THỰC", f"{discount_rate:.1%}", "So với tổng giá niêm yết"),
 ]
-
 cat_agg = df_filtered.groupby("category", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
 reg_agg = df_filtered.groupby("region", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
 chan_agg = df_filtered.groupby("channel_group", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
