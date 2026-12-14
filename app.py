@@ -1205,8 +1205,6 @@ elif page == "BẢNG SỐ LIỆU":
     with t2:
         with st.container(border=True): st.markdown("#### Hoàn trả"); st.dataframe(ret, use_container_width=True, hide_index=True)
         with st.container(border=True): st.markdown("#### Theo tháng"); st.dataframe(monthly, use_container_width=True, hide_index=True)
-
-
 # =====================================================================
 # 9. NÚT TRỢ LÝ AI NỔI & POPUP CHAT HỖ TRỢ TEXT-TO-CHART
 # =====================================================================
@@ -1223,7 +1221,8 @@ def open_ai_assistant_dialog():
     for row_qs in [quick_qs[:2], quick_qs[2:]]:
         for col, q_txt in zip(st.columns(2, gap="small"), row_qs):
             with col:
-                if st.button(q_txt, key=f"ai_q_{q_txt}", use_container_width=True): chosen_q = q_txt
+                if st.button(q_txt, key=f"ai_q_{q_txt}", use_container_width=True):
+                    chosen_q = q_txt
     st.divider()
     for idx_m, msg in enumerate(st.session_state["ai_chat_history"]):
         cls = "chat-bubble-user" if msg["role"] == "user" else "chat-bubble-ai"
@@ -1234,9 +1233,13 @@ def open_ai_assistant_dialog():
 
     with st.form("ai_popup_chat_form", clear_on_submit=True):
         c_in, c_send, c_clr = st.columns([4.2, 1, 1], vertical_alignment="center")
-        with c_in: typed_q = st.text_input("Câu hỏi", label_visibility="collapsed", placeholder="Hỏi số liệu hoặc gõ: Vẽ biểu đồ doanh thu theo kênh bán...")
-        with c_send: sent = st.form_submit_button("Gửi", use_container_width=True)
-        with c_clr: cleared = st.form_submit_button("Xóa", use_container_width=True)
+        with c_in:
+            typed_q = st.text_input("Câu hỏi", label_visibility="collapsed", placeholder="Hỏi số liệu hoặc gõ: Vẽ biểu đồ doanh thu theo kênh bán...")
+        with c_send:
+            sent = st.form_submit_button("Gửi", use_container_width=True)
+        with c_clr:
+            cleared = st.form_submit_button("Xóa", use_container_width=True)
+
     if cleared:
         st.session_state["ai_chat_history"] = []
         st.rerun(scope="fragment")
@@ -1262,3 +1265,8 @@ def open_ai_assistant_dialog():
                 ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
                 st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
         st.rerun(scope="fragment")
+
+
+if st.button("\u200b", key="fab_ai_btn", help="Mở Trợ lý AI Phân tích & Vẽ biểu đồ"):
+    open_ai_assistant_dialog()
+
