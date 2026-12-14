@@ -190,6 +190,33 @@ input, textarea, div[data-baseweb="input"] > div, div[data-baseweb="base-input"]
 .flow-arrow {{ display: flex; align-items: center; font-size: 18px; font-weight: 800; color: #64748b; padding: 0 2px; }}
 
 div[data-testid="stVerticalBlockBorderWrapper"] {{ background-color: #ffffff !important; border: 1.2px solid #cbd5e1 !important; border-radius: 12px !important; padding: 13px 15px 9px 15px !important; box-shadow: 0 3px 10px rgba(19, 34, 69, 0.06) !important; }}
+/* Làm rõ toàn bộ nhãn chữ (Label) & nút chọn Radio trong vùng nội dung chính */
+[data-testid="stMain"] [data-testid="stWidgetLabel"] p,
+[data-testid="stMain"] label p,
+[data-testid="stMain"] [data-testid="stRadio"] label,
+[data-testid="stMain"] [data-testid="stRadio"] p {{
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    opacity: 1 !important;
+}}
+
+/* Chuyển ô chọn ngày và nút tăng/giảm (- +) sang nền sáng, chữ/icon đậm */
+[data-testid="stMain"] [data-testid="stDateInput"] div[data-baseweb="input"],
+[data-testid="stMain"] [data-testid="stDateInput"] input {{
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+}}
+[data-testid="stMain"] [data-testid="stDateInput"] svg {{
+    fill: #0284c7 !important;
+}}
+[data-testid="stMain"] [data-testid="stNumberInput"] button {{
+    background-color: #e2e8f0 !important;
+    color: #0f172a !important;
+    border-left: 1px solid #cbd5e1 !important;
+}}
+[data-testid="stMain"] [data-testid="stNumberInput"] button svg {{
+    fill: #0f172a !important;
+}}
 </style>
 """, unsafe_allow_html=True)
 
