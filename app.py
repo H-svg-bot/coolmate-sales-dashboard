@@ -319,11 +319,19 @@ def build_dynamic_chart(df_src, spec):
 def call_gemini_action_task(anom_df, promo_df, ret_rate):
     neg_p = promo_df[promo_df["gross_profit"] < 0]["promo_type"].astype(str).tolist()
     top_w = anom_df.iloc[0]["YearWeek"] if not anom_df.empty else "tuần gần nhất"
-    fallback = {"title": f"Kiểm tra bất thường {top_w} & rà soát khuyến mãi {', '.join(neg_p) if neg_p else 'giảm giá sâu'} (Hoàn trả {ret_rate:.1%})", "priority": "Cao", "days": 2}
+    fallback = {
+        "title": f"Kiểm tra bất thường {top_w} & rà soát khuyến mãi {', '.join(neg_p) if neg_p else 'giảm giá sâu'}",
+        "detail": f"- Kiểm tra chi tiết đơn hàng thuộc tuần {top_w}.\n- Rà soát nhóm khuyến mãi lỗ gộp: {', '.join(neg_p) if neg_p else 'Không có'}.\n- Đối chiếu lý do hoàn trả (hiện tại {ret_rate:.2%}) để đề xuất phương án xử lý.",
+        "priority": "Cao", "days": 2,
+    }
     api_key = get_gemini_api_key()
     if not api_key: return fallback
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
-    prompt = f"Dựa trên cảnh báo: Tuần bất thường: {anom_df.head(3).to_dict(orient='records')}; Khuyến mãi âm LN: {neg_p}; Tỷ lệ hoàn trả: {ret_rate:.2%}. Tạo 1 nhiệm vụ hành động cụ thể cho nhân viên dạng JSON thuần: {{\"title\": \"Tiêu đề ngắn dưới 120 ký tự\", \"priority\": \"Cao\", \"days\": 2}}"
+    prompt = (
+        f"Dựa trên cảnh báo: Tuần bất thường: {anom_df.head(3).to_dict(orient='records')}; "
+        f"Khuyến mãi âm LN: {neg_p}; Tỷ lệ hoàn trả: {ret_rate:.2%}. "
+        'Tạo 1 nhiệm vụ hành động cụ thể dạng JSON thuần: {"title": "Tiêu đề ngắn dưới 100 ký tự", "detail": "3 gạch đầu dòng hướng dẫn cụ thể nhân viên cần kiểm tra gì", "priority": "Cao", "days": 2}'
+    )
     try:
         res = requests.post(url, json={"contents": [{"role": "user", "parts": [{"text": prompt}]}]}, timeout=25)
         if res.status_code == 200:
@@ -1000,7 +1008,7 @@ elif page == "DỰ BÁO ML & RỦI RO":
             st.caption(f"Isolation Forest phát hiện **{len(anom_df)} tuần bất thường**:")
             st.dataframe(anom_df.head(8), use_container_width=True, hide_index=True)
 
-        # ACTIONABLE AI: TỰ ĐỘNG BIẾN CẢNH BÁO THÀNH NHIỆM VỤ
+        # ACTIONABLE AI: TỰ ĐỘNG BIẾN CẢNH BÁO THÀNH NHIỆM VỤ CÓ HƯỚNG DẪN CHI TIẾT
         st.divider()
         ac1, ac2 = st.columns([3.2, 1.3], vertical_alignment="center")
         with ac1:
@@ -1013,6 +1021,7 @@ elif page == "DỰ BÁO ML & RỦI RO":
                     tasks_list.insert(0, {
                         "task_id": new_id,
                         "title": f"[AI Đề xuất] {t_ai.get('title', 'Rà soát tuần bất thường & tỷ lệ hoàn trả')}",
+                        "detail": t_ai.get("detail", "Rà soát các tuần bất thường trong tab Dự báo ML & đối chiếu đơn hoàn trả."),
                         "assigned_by": f"AI Actionable ({st.session_state['user_name']})",
                         "assigned_to": "Nhân viên bán hàng",
                         "priority": t_ai.get("priority", "Cao"),
@@ -1027,7 +1036,7 @@ elif page == "DỰ BÁO ML & RỦI RO":
 
 elif page == "PHÂN CÔNG & BÁO CÁO":
     if not tasks_list:
-        tasks_list = [{"task_id": "CV-001", "title": "Đối chiếu đơn phát sinh tuần & kiểm tra lý do hoàn trả", "assigned_by": "Trưởng nhóm (Leader)", "assigned_to": "Nhân viên bán hàng", "priority": "Cao", "deadline": (today_vn() + timedelta(days=2)).strftime("%d/%m/%Y"), "status": "Đang thực hiện", "staff_report": "", "leader_feedback": "", "updated_at": now_vn().strftime("%d/%m/%Y %H:%M")}]
+        tasks_list = [{"task_id": "CV-001", "title": "Đối chiếu đơn phát sinh tuần & kiểm tra lý do hoàn trả", "detail": "- Đối chiếu danh sách đơn mới nhập trong tuần.\n- Kiểm tra nhóm lý do hoàn trả cao nhất và báo cáo lại Leader.", "assigned_by": "Trưởng nhóm (Leader)", "assigned_to": "Nhân viên bán hàng", "priority": "Cao", "deadline": (today_vn() + timedelta(days=2)).strftime("%d/%m/%Y"), "status": "Đang thực hiện", "staff_report": "", "leader_feedback": "", "updated_at": now_vn().strftime("%d/%m/%Y %H:%M")}]
         save_json_list(tasks_path, tasks_list)
     c_l, c_r = st.columns([1.05, 1.45], gap="large")
     with c_l:
@@ -1036,11 +1045,12 @@ elif page == "PHÂN CÔNG & BÁO CÁO":
                 st.markdown("#### Giao nhiệm vụ mới")
                 with st.form("form_assign_task"):
                     t_title = st.text_input("Nội dung nhiệm vụ")
+                    t_detail = st.text_area("Hướng dẫn chi tiết (tùy chọn)", placeholder="Nhập các bước cụ thể nhân viên cần thực hiện...")
                     t_assignee = st.selectbox("Giao cho", ["Nhân viên bán hàng", "Trưởng nhóm (Leader)"] if is_admin else ["Nhân viên bán hàng"])
                     t_prio = st.selectbox("Ưu tiên", ["Cao", "Trung bình", "Thấp"])
                     t_due = st.date_input("Hạn chót", value=today_vn() + timedelta(days=3))
                     if st.form_submit_button("Tạo & Giao nhiệm vụ", use_container_width=True) and t_title.strip():
-                        tasks_list.insert(0, {"task_id": f"CV-{len(tasks_list)+1:03d}", "title": t_title.strip(), "assigned_by": st.session_state["user_name"], "assigned_to": t_assignee, "priority": t_prio, "deadline": t_due.strftime("%d/%m/%Y"), "status": "Đang thực hiện", "staff_report": "", "leader_feedback": "", "updated_at": now_vn().strftime("%d/%m/%Y %H:%M")})
+                        tasks_list.insert(0, {"task_id": f"CV-{len(tasks_list)+1:03d}", "title": t_title.strip(), "detail": t_detail.strip(), "assigned_by": st.session_state["user_name"], "assigned_to": t_assignee, "priority": t_prio, "deadline": t_due.strftime("%d/%m/%Y"), "status": "Đang thực hiện", "staff_report": "", "leader_feedback": "", "updated_at": now_vn().strftime("%d/%m/%Y %H:%M")})
                         save_json_list(tasks_path, tasks_list); st.rerun()
             else:
                 st.markdown("#### Nhân viên gửi báo cáo cho Leader")
@@ -1061,6 +1071,11 @@ elif page == "PHÂN CÔNG & BÁO CÁO":
             for idx_t, t in enumerate(tasks_list):
                 st.markdown(f"**[{t['task_id']}] {t['title']}**")
                 st.caption(f"{t['assigned_by']} → {t['assigned_to']} | Ưu tiên: {t['priority']} | Hạn: {t['deadline']} | **{t['status']}**")
+                with st.expander("Xem chi tiết nhiệm vụ & Hướng dẫn xử lý"):
+                    st.markdown(t.get("detail") or "Chưa có mô tả chi tiết cho nhiệm vụ này.")
+                    st.caption(f"Cập nhật lần cuối: {t.get('updated_at', 'N/A')}")
+                    if t.get("leader_feedback"):
+                        st.warning(f"Phản hồi của Leader/Admin: {t['leader_feedback']}")
                 if t.get("staff_report"): st.info(f"Báo cáo NV ({t['updated_at']}): {t['staff_report']}")
                 if (is_leader or is_admin) and t["status"] == "Chờ Leader duyệt":
                     b1, b2 = st.columns(2)
