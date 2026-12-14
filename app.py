@@ -8,7 +8,10 @@ import shutil
 import pickle
 import zipfile
 import requests
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
+VN_TZ = timezone(timedelta(hours=7))
+def now_vn(): return datetime.now(VN_TZ)
+def today_vn(): return now_vn().date()
 import pandas as pd
 import numpy as np
 import streamlit as st
@@ -334,7 +337,7 @@ def save_json_list(path, data):
 
 def append_update_history(tx_type, detail, status="Đã duyệt"):
     history = load_json_list(log_path)
-    now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    now_str = now_vn().strftime("%d/%m/%Y %H:%M:%S")
     history.insert(0, {"Thời gian": now_str, "Người thực hiện": st.session_state["user_name"], "Phân loại": tx_type, "Trạng thái": status, "Chi tiết": detail})
     save_json_list(log_path, history[:80])
     return now_str
@@ -1454,7 +1457,7 @@ elif page == "PHÂN CÔNG & BÁO CÁO":
         tasks_list = [{
             "task_id": "CV-001", "title": "Đối chiếu đơn phát sinh tuần và kiểm tra lý do hoàn trả",
             "assigned_by": "Trưởng nhóm (Leader)", "assigned_to": "Nhân viên bán hàng",
-            "priority": "Cao", "deadline": (date.today() + timedelta(days=2)).strftime("%d/%m/%Y"),
+            "priority": "Cao", "deadline": (today_vn() + timedelta(days=2)).strftime("%d/%m/%Y"),
             "status": "Đang thực hiện", "staff_report": "", "leader_feedback": "",
             "updated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
         }]
