@@ -1237,7 +1237,9 @@ def open_ai_assistant_dialog():
         with c_in: typed_q = st.text_input("Câu hỏi", label_visibility="collapsed", placeholder="Hỏi số liệu hoặc gõ: Vẽ biểu đồ doanh thu theo kênh bán...")
         with c_send: sent = st.form_submit_button("Gửi", use_container_width=True)
         with c_clr: cleared = st.form_submit_button("Xóa", use_container_width=True)
-    if cleared: st.session_state["ai_chat_history"] = []; st.rerun()
+    if cleared:
+        st.session_state["ai_chat_history"] = []
+        st.rerun(scope="fragment")
 
     user_q = chosen_q or (typed_q.strip() if sent and typed_q.strip() else None)
     if user_q:
@@ -1248,15 +1250,15 @@ def open_ai_assistant_dialog():
             if is_chart_req:
                 spec = call_gemini_chart_spec(user_q)
                 if spec:
-                    st.session_state["ai_chat_history"].append({"role": "assistant", "content": f"Đã vẽ xong biểu đồ **{spec.get('title', '')}** dựa trên dữ liệu đang lọc:", "chart_spec": spec})
+                    st.session_state["ai_chat_history"].append({
+                        "role": "assistant",
+                        "content": f"Đã vẽ xong biểu đồ **{spec.get('title', '')}** dựa trên dữ liệu đang lọc:",
+                        "chart_spec": spec,
+                    })
                 else:
                     ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
                     st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
             else:
                 ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
                 st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
-        st.rerun()
-
-
-if st.button("\u200b", key="fab_ai_btn", help="Mở Trợ lý AI Phân tích & Vẽ biểu đồ"):
-    open_ai_assistant_dialog()
+        st.rerun(scope="fragment")
