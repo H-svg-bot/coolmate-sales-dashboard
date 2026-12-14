@@ -64,105 +64,68 @@ h4 {{ font-size: 1.08rem !important; }}
 [data-testid="stSidebarCollapseButton"] button, button[data-testid="stExpandSidebarButton"],
 button[data-testid="stBaseButton-headerNoPadding"] {{
     background-color: {T['cyan']} !important; color: #ffffff !important;
-    border: 1.5px solid #ffffff !important; border-radius: 8px !important;
-    opacity: 1 !important; visibility: visible !important;
+    border: 1.5px solid #ffffff !important; border-radius: 8px !important; opacity: 1 !important; visibility: visible !important;
 }}
 [data-testid="stSidebarCollapsedControl"] svg, [data-testid="stSidebarCollapseButton"] svg,
 button[data-testid="stExpandSidebarButton"] svg {{ fill: #ffffff !important; color: #ffffff !important; }}
 
-/* Sidebar Navy đậm giống phần Hero ảnh mẫu */
+/* Sidebar Navy đậm */
 [data-testid="stSidebar"] {{ background: linear-gradient(180deg, #0f1d3a 0%, #162a54 100%) !important; border-right: 1px solid #1e3a5f !important; }}
 [data-testid="stSidebar"] h3, [data-testid="stSidebar"] h4, [data-testid="stSidebar"] label p {{ color: #ffffff !important; font-weight: 700 !important; }}
 [data-testid="stSidebar"] .stCaption, [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {{ color: #bae6fd !important; }}
 [data-testid="stSidebar"] hr {{ border-color: rgba(255,255,255,0.18) !important; }}
 
-/* Ô chọn Bộ lọc nền trắng chữ đen rõ ràng */
-div[data-baseweb="select"] > div, div[data-baseweb="select"] input {{
-    background-color: #ffffff !important; color: #0f172a !important; border: 1.2px solid #94a3b8 !important; border-radius: 8px !important;
-}}
+/* Ô chọn, nhãn chữ & ô nhập liệu vùng chính rõ nét */
+div[data-baseweb="select"] > div, div[data-baseweb="select"] input {{ background-color: #ffffff !important; color: #0f172a !important; border: 1.2px solid #94a3b8 !important; border-radius: 8px !important; }}
 div[data-baseweb="select"] input::placeholder, div[data-baseweb="select"] [class*="placeholder"] {{ color: #475569 !important; opacity: 1 !important; }}
 div[data-baseweb="select"] svg {{ fill: #0284c7 !important; }}
 span[data-baseweb="tag"] {{ background-color: {T['cyan']} !important; border-radius: 6px !important; }}
 span[data-baseweb="tag"] span {{ color: #ffffff !important; font-weight: 600 !important; }}
 
-/* Nút mặc định sáng rõ chữ */
-div[data-testid="stButton"] > button {{
-    background-color: #e0f2fe !important; color: #0369a1 !important;
-    border: 1.2px solid #7dd3fc !important; border-radius: 8px !important;
-    font-weight: 700 !important; font-size: 13px !important; transition: all 0.18s ease !important;
-}}
+[data-testid="stMain"] [data-testid="stWidgetLabel"] p, [data-testid="stMain"] label p,
+[data-testid="stMain"] [data-testid="stRadio"] label, [data-testid="stMain"] [data-testid="stRadio"] p {{ color: #0f172a !important; font-weight: 700 !important; opacity: 1 !important; }}
+[data-testid="stMain"] [data-testid="stDateInput"] div[data-baseweb="input"], [data-testid="stMain"] [data-testid="stDateInput"] input {{ background-color: #ffffff !important; color: #0f172a !important; }}
+[data-testid="stMain"] [data-testid="stDateInput"] svg {{ fill: #0284c7 !important; }}
+[data-testid="stMain"] [data-testid="stNumberInput"] button {{ background-color: #e2e8f0 !important; color: #0f172a !important; border-left: 1px solid #cbd5e1 !important; }}
+[data-testid="stMain"] [data-testid="stNumberInput"] button svg {{ fill: #0f172a !important; }}
+
+/* Nút mặc định & Thanh điều hướng 6 mục */
+div[data-testid="stButton"] > button {{ background-color: #e0f2fe !important; color: #0369a1 !important; border: 1.2px solid #7dd3fc !important; border-radius: 8px !important; font-weight: 700 !important; font-size: 13px !important; transition: all 0.18s ease !important; }}
 div[data-testid="stButton"] > button:hover {{ background-color: #bae6fd !important; border-color: {T['cyan']} !important; color: {T['navy']} !important; }}
 
-/* Thanh điều hướng 6 mục (Trắng - Cyan - Navy) */
-.st-key-nav_0 button, .st-key-nav_1 button, .st-key-nav_2 button,
-.st-key-nav_3 button, .st-key-nav_4 button, .st-key-nav_5 button {{
-    background: #ffffff !important; color: {T['navy']} !important;
-    border: 1.2px solid #cbd5e1 !important; border-radius: 9px !important;
-    font-size: 12.4px !important; font-weight: 700 !important; height: 42px !important;
-    box-shadow: 0 2px 5px rgba(19, 34, 69, 0.06) !important;
-}}
-.st-key-nav_active_0 button, .st-key-nav_active_1 button, .st-key-nav_active_2 button,
-.st-key-nav_active_3 button, .st-key-nav_active_4 button, .st-key-nav_active_5 button {{
-    background: linear-gradient(135deg, {T['cyan']} 0%, {T['cyan_dark']} 100%) !important;
-    color: #ffffff !important; border: none !important; border-radius: 9px !important;
-    font-size: 12.4px !important; font-weight: 800 !important; height: 42px !important;
-    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35) !important;
-}}
-.st-key-nav_active_0 button p, .st-key-nav_active_1 button p, .st-key-nav_active_2 button p,
-.st-key-nav_active_3 button p, .st-key-nav_active_4 button p, .st-key-nav_active_5 button p {{ color: #ffffff !important; }}
+.st-key-nav_0 button, .st-key-nav_1 button, .st-key-nav_2 button, .st-key-nav_3 button, .st-key-nav_4 button, .st-key-nav_5 button {{ background: #ffffff !important; color: {T['navy']} !important; border: 1.2px solid #cbd5e1 !important; border-radius: 9px !important; font-size: 12.4px !important; font-weight: 700 !important; height: 42px !important; box-shadow: 0 2px 5px rgba(19, 34, 69, 0.06) !important; }}
+.st-key-nav_active_0 button, .st-key-nav_active_1 button, .st-key-nav_active_2 button, .st-key-nav_active_3 button, .st-key-nav_active_4 button, .st-key-nav_active_5 button {{ background: linear-gradient(135deg, {T['cyan']} 0%, {T['cyan_dark']} 100%) !important; color: #ffffff !important; border: none !important; border-radius: 9px !important; font-size: 12.4px !important; font-weight: 800 !important; height: 42px !important; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35) !important; }}
+.st-key-nav_active_0 button p, .st-key-nav_active_1 button p, .st-key-nav_active_2 button p, .st-key-nav_active_3 button p, .st-key-nav_active_4 button p, .st-key-nav_active_5 button p {{ color: #ffffff !important; }}
 
-.st-key-btn_refresh button {{
-    background-color: #ffffff !important; border: 1.3px solid {T['cyan']} !important; border-radius: 9px !important; height: 42px !important;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230EA5E9' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.64-6.36'/%3E%3Cpolyline points='21 3 21 9 15 9'/%3E%3C/svg%3E") !important;
-    background-repeat: no-repeat !important; background-position: center !important; background-size: 18px 18px !important;
-}}
+.st-key-btn_refresh button {{ background-color: #ffffff !important; border: 1.3px solid {T['cyan']} !important; border-radius: 9px !important; height: 42px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230EA5E9' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.64-6.36'/%3E%3Cpolyline points='21 3 21 9 15 9'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: center !important; background-size: 18px 18px !important; }}
 .st-key-btn_word button {{ background-color: {T['cyan']} !important; color: #ffffff !important; border: none !important; }}
 .st-key-btn_excel button {{ background-color: #10b981 !important; color: #ffffff !important; border: none !important; }}
 .st-key-btn_word button p, .st-key-btn_excel button p {{ color: #ffffff !important; }}
 
-div[data-testid="stDownloadButton"] > button, div[data-testid="stFormSubmitButton"] > button, .st-key-btn_confirm_modal button {{
-    background: linear-gradient(135deg, {T['cyan']} 0%, {T['cyan_dark']} 100%) !important;
-    color: #ffffff !important; border: none !important; border-radius: 8px !important; font-weight: 700 !important;
-}}
+div[data-testid="stDownloadButton"] > button, div[data-testid="stFormSubmitButton"] > button, .st-key-btn_confirm_modal button {{ background: linear-gradient(135deg, {T['cyan']} 0%, {T['cyan_dark']} 100%) !important; color: #ffffff !important; border: none !important; border-radius: 8px !important; font-weight: 700 !important; }}
 div[data-testid="stDownloadButton"] > button p, div[data-testid="stFormSubmitButton"] > button p, .st-key-btn_confirm_modal button p {{ color: #ffffff !important; }}
 .st-key-btn_cancel_modal button {{ background-color: #fff1f2 !important; color: #e11d48 !important; border: 1.2px solid #fda4af !important; }}
 
 /* NÚT TRỢ LÝ AI NỔI TRÒN MÀU XANH CYAN PHÍA TRÊN MANAGE APP */
 .st-key-fab_ai_btn {{ position: fixed !important; bottom: 76px !important; right: 24px !important; z-index: 99999 !important; width: auto !important; }}
-.st-key-fab_ai_btn button {{
-    width: 60px !important; height: 60px !important; min-height: 60px !important; padding: 0 !important;
-    border-radius: 50% !important; border: 2.5px solid #ffffff !important;
-    background-image:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14v-3a9 9 0 0 1 18 0v3'/%3E%3Cpath d='M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z'/%3E%3C/svg%3E"),
-        linear-gradient(135deg, #0ea5e9 0%, #132245 100%) !important;
-    background-repeat: no-repeat, no-repeat !important; background-position: center, center !important; background-size: 28px 28px, 100% 100% !important;
-    box-shadow: 0 8px 24px rgba(14, 165, 233, 0.45), 0 0 0 5px rgba(14, 165, 233, 0.18) !important;
-    transition: transform 0.2s ease !important;
-}}
+.st-key-fab_ai_btn button {{ width: 60px !important; height: 60px !important; min-height: 60px !important; padding: 0 !important; border-radius: 50% !important; border: 2.5px solid #ffffff !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14v-3a9 9 0 0 1 18 0v3'/%3E%3Cpath d='M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z'/%3E%3C/svg%3E"), linear-gradient(135deg, #0ea5e9 0%, #132245 100%) !important; background-repeat: no-repeat, no-repeat !important; background-position: center, center !important; background-size: 28px 28px, 100% 100% !important; box-shadow: 0 8px 24px rgba(14, 165, 233, 0.45), 0 0 0 5px rgba(14, 165, 233, 0.18) !important; transition: transform 0.2s ease !important; }}
 .st-key-fab_ai_btn button:hover {{ transform: scale(1.08) translateY(-2px) !important; }}
 
-/* Khóa nền sáng cho Popup Trợ lý AI & ô nhập liệu */
-div[role="dialog"], div[data-testid="stDialog"] > div > div {{ background-color: #f4f9fd !important; color: #0f172a !important; border-radius: 14px !important; }}
-div[role="dialog"] h1, div[role="dialog"] h2, div[role="dialog"] h3, div[role="dialog"] p {{ color: #0f172a !important; }}
+/* Khóa nền sáng cho Popup Trợ lý AI & Overview */
+div[data-baseweb="modal"] [role="dialog"], div[data-testid="stDialog"] [role="dialog"] {{ background-color: #f4f9fd !important; color: #0f172a !important; border: 1.5px solid #93c5fd !important; border-radius: 14px !important; }}
+div[role="dialog"] h1, div[role="dialog"] h2, div[role="dialog"] h3, div[role="dialog"] [data-testid="stDialogHeader"] *, div[role="dialog"] .stCaption p, div[role="dialog"] .modal-subtitle {{ color: #0f172a !important; }}
+div[role="dialog"] button[aria-label="Close"] svg {{ fill: #0f172a !important; }}
 input, textarea, div[data-baseweb="input"] > div, div[data-baseweb="base-input"] {{ background-color: #ffffff !important; color: #0f172a !important; }}
 
-/* Thanh phạm vi dữ liệu tông Navy đậm giống Header mẫu */
-.filter-pill-bar {{
-    background: linear-gradient(90deg, #132245 0%, #1e3a5f 100%);
-    border-radius: 10px; padding: 11px 18px; margin: 10px 0 14px 0; font-size: 12.8px; color: #e2e8f0;
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
-    box-shadow: 0 4px 12px rgba(19, 34, 69, 0.16);
-}}
+.filter-pill-bar {{ background: linear-gradient(90deg, #132245 0%, #1e3a5f 100%); border-radius: 10px; padding: 11px 18px; margin: 10px 0 14px 0; font-size: 12.8px; color: #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; box-shadow: 0 4px 12px rgba(19, 34, 69, 0.16); }}
 .filter-pill-bar b {{ color: #38bdf8; }}
 .time-badge {{ background-color: rgba(14, 165, 233, 0.22); border: 1px solid #38bdf8; color: #ffffff; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: 12px; }}
 .pending-alert {{ background-color: #fffbeb; border: 1.5px solid #f59e0b; border-radius: 10px; padding: 10px 16px; margin-bottom: 14px; color: #b45309; font-weight: 700; font-size: 13px; }}
-
 .insight-strip {{ background: #ffffff; border: 1.2px solid #cbd5e1; border-radius: 11px; padding: 13px 18px; margin: 14px 0 16px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; box-shadow: 0 3px 10px rgba(19, 34, 69, 0.06); }}
 .insight-item {{ border-left: 3.5px solid {T['cyan']}; padding-left: 11px; }}
 .insight-label {{ font-size: 11px; text-transform: uppercase; font-weight: 800; color: {T['cyan_dark']}; }}
 .insight-val {{ font-size: 14.5px; font-weight: 800; color: {T['navy']}; margin-top: 2px; }}
 
-/* Thẻ KPI tương phản cao */
 .kpi-card {{ background-color: #ffffff; border: 1.2px solid #cbd5e1; border-top: 4px solid {T['cyan']}; border-radius: 11px; padding: 14px; box-shadow: 0 4px 10px rgba(19, 34, 69, 0.07); height: 100%; }}
 .kpi-card-blue {{ border-top-color: {T['navy']} !important; }}
 .kpi-card-amber {{ border-top-color: #f59e0b !important; }}
@@ -190,33 +153,6 @@ input, textarea, div[data-baseweb="input"] > div, div[data-baseweb="base-input"]
 .flow-arrow {{ display: flex; align-items: center; font-size: 18px; font-weight: 800; color: #64748b; padding: 0 2px; }}
 
 div[data-testid="stVerticalBlockBorderWrapper"] {{ background-color: #ffffff !important; border: 1.2px solid #cbd5e1 !important; border-radius: 12px !important; padding: 13px 15px 9px 15px !important; box-shadow: 0 3px 10px rgba(19, 34, 69, 0.06) !important; }}
-/* Làm rõ toàn bộ nhãn chữ (Label) & nút chọn Radio trong vùng nội dung chính */
-[data-testid="stMain"] [data-testid="stWidgetLabel"] p,
-[data-testid="stMain"] label p,
-[data-testid="stMain"] [data-testid="stRadio"] label,
-[data-testid="stMain"] [data-testid="stRadio"] p {{
-    color: #0f172a !important;
-    font-weight: 700 !important;
-    opacity: 1 !important;
-}}
-
-/* Chuyển ô chọn ngày và nút tăng/giảm (- +) sang nền sáng, chữ/icon đậm */
-[data-testid="stMain"] [data-testid="stDateInput"] div[data-baseweb="input"],
-[data-testid="stMain"] [data-testid="stDateInput"] input {{
-    background-color: #ffffff !important;
-    color: #0f172a !important;
-}}
-[data-testid="stMain"] [data-testid="stDateInput"] svg {{
-    fill: #0284c7 !important;
-}}
-[data-testid="stMain"] [data-testid="stNumberInput"] button {{
-    background-color: #e2e8f0 !important;
-    color: #0f172a !important;
-    border-left: 1px solid #cbd5e1 !important;
-}}
-[data-testid="stMain"] [data-testid="stNumberInput"] button svg {{
-    fill: #0f172a !important;
-}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -277,7 +213,7 @@ is_admin, is_leader, is_staff = (role == "admin"), (role == "leader"), (role == 
 
 
 # =====================================================================
-# 2. GEMINI AI (DÙNG GEMINI-3.5-FLASH-LITE FIX LỖI 404)
+# 2. GEMINI AI (CHAT, OCR, TEXT-TO-CHART & ACTIONABLE AI)
 # =====================================================================
 def get_gemini_api_key():
     try: return st.secrets.get("GEMINI_API_KEY", "").strip()
@@ -320,6 +256,82 @@ def call_gemini_ocr(img_bytes, mime_type, cat_options, reg_options):
         return json.loads(m.group(0)), "Đã trích xuất hóa đơn thành công! Kiểm tra lại form bên dưới."
     except Exception as e:
         return None, f"Lỗi OCR: {e}"
+
+
+def call_gemini_chart_spec(user_question):
+    api_key = get_gemini_api_key()
+    if not api_key: return None
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
+    prompt = (
+        "Người dùng muốn vẽ biểu đồ từ bảng dữ liệu bán hàng có các cột:\n"
+        "- Trục phân loại (x hoặc color): 'category', 'region', 'channel_group', 'promo_type', 'Quarter', 'Year', 'YearMonth'\n"
+        "- Chỉ số (y): 'net_revenue' (doanh thu), 'gross_profit' (lợi nhuận), 'quantity' (số lượng), 'order_id' (số đơn)\n"
+        "- Loại biểu đồ (chart_type): 'bar', 'line', 'pie'\n"
+        "Trả về DUY NHẤT 1 JSON thuần (không markdown) theo mẫu:\n"
+        '{"chart_type": "bar", "x": "region", "y": "gross_profit", "color": "Quarter", "title": "Lợi nhuận gộp theo Khu vực và Quý"}\n'
+        f"Yêu cầu người dùng: {user_question}"
+    )
+    try:
+        res = requests.post(url, json={"contents": [{"role": "user", "parts": [{"text": prompt}]}]}, timeout=25)
+        if res.status_code != 200: return None
+        m = re.search(r"\{.*\}", res.json()["candidates"][0]["content"]["parts"][0]["text"], re.S)
+        return json.loads(m.group(0)) if m else None
+    except Exception:
+        return None
+
+
+def build_dynamic_chart(df_src, spec):
+    valid_x = {"category", "region", "channel_group", "promo_type", "Quarter", "Year", "YearMonth"}
+    valid_y = {"net_revenue", "gross_profit", "quantity", "order_id"}
+    x_col = spec.get("x") if spec.get("x") in valid_x else "category"
+    y_col = spec.get("y") if spec.get("y") in valid_y else "net_revenue"
+    c_col = spec.get("color") if (spec.get("color") in valid_x and spec.get("color") != x_col) else None
+    ctype = spec.get("chart_type", "bar")
+    title = spec.get("title", f"{y_col} theo {x_col}")
+    agg_fn = "nunique" if y_col == "order_id" else "sum"
+
+    grp_cols = [x_col, c_col] if c_col else [x_col]
+    agg = df_src.groupby(grp_cols, as_index=False, observed=True).agg(val=(y_col, agg_fn))
+    palette = ["#0ea5e9", "#132245", "#10b981", "#f59e0b", "#6366f1", "#e11d48"]
+
+    if ctype == "pie":
+        agg_pie = df_src.groupby(x_col, as_index=False, observed=True).agg(val=(y_col, agg_fn))
+        fig = go.Figure(go.Pie(labels=agg_pie[x_col].astype(str), values=agg_pie["val"], hole=0.48, textinfo="label+percent", marker=dict(colors=palette)))
+    else:
+        fig = go.Figure()
+        if c_col:
+            for idx, (g_val, sub) in enumerate(agg.groupby(c_col, observed=True)):
+                if ctype == "line":
+                    fig.add_trace(go.Scatter(name=str(g_val), x=sub[x_col].astype(str), y=sub["val"], mode="lines+markers", line=dict(color=palette[idx % len(palette)], width=2.5)))
+                else:
+                    fig.add_trace(go.Bar(name=str(g_val), x=sub[x_col].astype(str), y=sub["val"], marker_color=palette[idx % len(palette)]))
+            fig.update_layout(barmode="group")
+        else:
+            if ctype == "line":
+                fig.add_trace(go.Scatter(x=agg[x_col].astype(str), y=agg["val"], mode="lines+markers", line=dict(color=T["cyan"], width=2.8)))
+            else:
+                fig.add_trace(go.Bar(x=agg[x_col].astype(str), y=agg["val"], marker_color=T["cyan"], text=[fmt_short(v) for v in agg["val"]], textposition="outside", cliponaxis=False))
+
+    fig.update_layout(title=dict(text=f"<b>{title}</b>", x=0.01, font=dict(size=13.5, color=T["navy"])), height=310, margin=dict(l=45, r=20, t=48, b=30), plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", font=dict(color="#0f172a"), yaxis=dict(gridcolor="#e2e8f0"))
+    return fig
+
+
+def call_gemini_action_task(anom_df, promo_df, ret_rate):
+    neg_p = promo_df[promo_df["gross_profit"] < 0]["promo_type"].astype(str).tolist()
+    top_w = anom_df.iloc[0]["YearWeek"] if not anom_df.empty else "tuần gần nhất"
+    fallback = {"title": f"Kiểm tra bất thường {top_w} & rà soát khuyến mãi {', '.join(neg_p) if neg_p else 'giảm giá sâu'} (Hoàn trả {ret_rate:.1%})", "priority": "Cao", "days": 2}
+    api_key = get_gemini_api_key()
+    if not api_key: return fallback
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
+    prompt = f"Dựa trên cảnh báo: Tuần bất thường: {anom_df.head(3).to_dict(orient='records')}; Khuyến mãi âm LN: {neg_p}; Tỷ lệ hoàn trả: {ret_rate:.2%}. Tạo 1 nhiệm vụ hành động cụ thể cho nhân viên dạng JSON thuần: {{\"title\": \"Tiêu đề ngắn dưới 120 ký tự\", \"priority\": \"Cao\", \"days\": 2}}"
+    try:
+        res = requests.post(url, json={"contents": [{"role": "user", "parts": [{"text": prompt}]}]}, timeout=25)
+        if res.status_code == 200:
+            m = re.search(r"\{.*\}", res.json()["candidates"][0]["content"]["parts"][0]["text"], re.S)
+            if m: return json.loads(m.group(0))
+    except Exception:
+        pass
+    return fallback
 
 
 # =====================================================================
@@ -676,7 +688,7 @@ pending_for_admin = [q for q in pending_queue if q.get("stage") == "pending_admi
 last_update_time = update_history[0].get("Thời gian", "Chưa có") if update_history else "Chưa có giao dịch mới"
 
 # =====================================================================
-# 4. SIDEBAR (8 BỘ LỌC CÓ TUẦN + XUẤT BÁO CÁO)
+# 4. SIDEBAR (8 BỘ LỌC CÓ LỌC THEO TUẦN + XUẤT BÁO CÁO)
 # =====================================================================
 with st.sidebar:
     st.markdown(f"#### {st.session_state['user_name']}")
@@ -785,7 +797,6 @@ def make_bar_labeled(x, y, title, orientation="v", color_neg=False, is_percent=F
     return fig
 
 
-# Biểu đồ theo tháng sạch sẽ (không in số đè nhau)
 fig_combo_m = make_subplots(specs=[[{"secondary_y": True}]])
 fig_combo_m.add_trace(go.Bar(name="Doanh thu thuần", x=monthly["YearMonth"].astype(str), y=monthly["net_revenue"], marker_color=T["bar_pos"]), secondary_y=False)
 fig_combo_m.add_trace(go.Scatter(name="Biên LN (%)", x=monthly["YearMonth"].astype(str), y=monthly["margin"], mode="lines+markers", line=dict(color=T["line_color"], width=2.2), marker=dict(size=4)), secondary_y=True)
@@ -863,14 +874,17 @@ if clicked_excel:
             except Exception as e: st.error(f"Lỗi: {e}")
 
 # =====================================================================
-# 7. THANH ĐIỀU HƯỚNG 6 MỤC
+# 7. THANH ĐIỀU HƯỚNG 6 MỤC (KPI TỔNG)
 # =====================================================================
 my_pending_cnt = len(pending_for_admin) if is_admin else (len(pending_for_leader) if is_leader else len(pending_queue))
 pending_badge = f" ({my_pending_cnt})" if my_pending_cnt else ""
 task_report_cnt = len([t for t in tasks_list if t.get("status") == "Chờ Leader duyệt"])
 task_badge = f" ({task_report_cnt})" if (is_leader and task_report_cnt) else ""
 
-nav_items = ["TỔNG QUAN", "KPI TỔNG & TUẦN", "DỰ BÁO ML & RỦI RO", "PHÂN CÔNG & BÁO CÁO", "PHÁT SINH & DATA FLOW", "BẢNG SỐ LIỆU"]
+nav_items = ["TỔNG QUAN", "KPI TỔNG", "DỰ BÁO ML & RỦI RO", "PHÂN CÔNG & BÁO CÁO", "PHÁT SINH & DATA FLOW", "BẢNG SỐ LIỆU"]
+if st.session_state["active_page"] not in nav_items:
+    st.session_state["active_page"] = "TỔNG QUAN"
+
 col_logo, col_nav, col_ref = st.columns([1.35, 6.6, 0.42], vertical_alignment="center")
 with col_logo: st.markdown(render_coolmate_logo(), unsafe_allow_html=True)
 with col_nav:
@@ -903,36 +917,17 @@ if page == "TỔNG QUAN":
         with c2:
             with st.container(border=True): st.plotly_chart(r_f, use_container_width=True, theme=None)
 
-elif page == "KPI TỔNG & TUẦN":
-    with st.container(border=True):
-        st.markdown("#### A. Hiệu suất KPI theo Tuần (WoW)")
-        if not weekly.empty:
-            wl, wp = weekly.iloc[-1], (weekly.iloc[-2] if len(weekly) >= 2 else weekly.iloc[-1])
-            _wow = lambda c, p: f"{((c-p)/p):+.1%} vs tuần trước" if p else "Tuần đầu"
-            w_ret = df_ret_filtered[df_ret_filtered["YearWeek"] == wl["YearWeek"]]["refund_amount"].sum() if not df_ret_filtered.empty else 0.0
-            for col, (lbl, val, sub, cls) in zip(st.columns(6), [
-                (f"DT TUẦN ({wl['YearWeek']})", f"{wl['net_revenue']:,.0f}", _wow(wl["net_revenue"], wp["net_revenue"]), ""),
-                ("LN GỘP TUẦN", f"{wl['gross_profit']:,.0f}", _wow(wl["gross_profit"], wp["gross_profit"]), ""),
-                ("BIÊN LN TUẦN", f"{wl['margin']:.2%}", f"Tuần trước: {wp['margin']:.2%}", "kpi-card-blue"),
-                ("SỐ ĐƠN TUẦN", f"{int(wl['orders']):,}", _wow(wl["orders"], wp["orders"]), "kpi-card-blue"),
-                ("AOV TUẦN", f"{wl['aov']:,.0f}", _wow(wl["aov"], wp["aov"]), ""),
-                ("HOÀN TRẢ TUẦN", f"{w_ret:,.0f}", f"SL bán: {int(wl['quantity']):,}", "kpi-card-amber"),
-            ]):
-                with col: st.markdown(f"<div class='kpi-card {cls}'><div class='kpi-label'>{lbl}</div><div class='kpi-value'>{val}</div><div class='kpi-sub'>{sub}</div></div>", unsafe_allow_html=True)
-            wk_tail = weekly.tail(16)
-            fig_wk = make_subplots(specs=[[{"secondary_y": True}]])
-            fig_wk.add_trace(go.Bar(name="Doanh thu tuần", x=wk_tail["YearWeek"].astype(str), y=wk_tail["net_revenue"], marker_color=T["bar_pos"], text=[fmt_short(v) for v in wk_tail["net_revenue"]], textposition="outside", cliponaxis=False), secondary_y=False)
-            fig_wk.add_trace(go.Scatter(name="Số đơn tuần", x=wk_tail["YearWeek"].astype(str), y=wk_tail["orders"], mode="lines+markers+text", line=dict(color=T["navy"], width=2.5), text=[f"{int(v):,}" for v in wk_tail["orders"]], textposition="top center"), secondary_y=True)
-            fig_wk.update_layout(title=dict(text="<b>Xu hướng Doanh thu & Số đơn (16 tuần gần nhất)</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=315, margin=dict(l=55, r=45, t=54, b=34), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
-            st.plotly_chart(fig_wk, use_container_width=True, theme=None)
-    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-    st.markdown("#### B. Hệ thống 18 chỉ số KPI Tổng hợp")
-    for title_g, data_g, cls in [("**Nhóm 1: Doanh thu (1–6)**", kpi_group_1, ""), ("**Nhóm 2: Lợi nhuận & Chi phí (7–12)**", kpi_group_2, "kpi-card-blue"), ("**Nhóm 3: Đơn hàng & Hoàn trả (13–18)**", kpi_group_3, "kpi-card-amber")]:
+elif page == "KPI TỔNG":
+    st.markdown("#### Hệ thống 18 chỉ số KPI Tổng hợp (Lọc động theo Năm / Quý / Tháng / Tuần)")
+    for title_g, data_g, cls in [("**Nhóm 1: Doanh thu & Tăng trưởng (KPI 1 – 6)**", kpi_group_1, ""), ("**Nhóm 2: Lợi nhuận & Chi phí (KPI 7 – 12)**", kpi_group_2, "kpi-card-blue"), ("**Nhóm 3: Đơn hàng, Sản phẩm & Hoàn trả (KPI 13 – 18)**", kpi_group_3, "kpi-card-amber")]:
         st.markdown(title_g)
         for col, (t, v, s) in zip(st.columns(6), data_g):
             with col: st.markdown(f"<div class='kpi-card {cls}'><div class='kpi-label'>{t}</div><div class='kpi-value'>{v}</div><div class='kpi-sub'>{s}</div></div>", unsafe_allow_html=True)
         st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-    with st.container(border=True): st.dataframe(kpi_18_df, use_container_width=True, hide_index=True)
+    with st.container(border=True):
+        st.markdown("#### Bảng tổng hợp 18 chỉ số KPI chuẩn báo cáo")
+        st.dataframe(kpi_18_df, use_container_width=True, hide_index=True)
+        st.download_button("Tải CSV 18 Bảng KPI", data=kpi_18_df.to_csv(index=False).encode("utf-8-sig"), file_name="COOLMATE_18_KPI.csv", mime="text/csv")
 
 elif page == "DỰ BÁO ML & RỦI RO":
     with st.container(border=True):
@@ -1005,6 +1000,31 @@ elif page == "DỰ BÁO ML & RỦI RO":
             st.caption(f"Isolation Forest phát hiện **{len(anom_df)} tuần bất thường**:")
             st.dataframe(anom_df.head(8), use_container_width=True, hide_index=True)
 
+        # ACTIONABLE AI: TỰ ĐỘNG BIẾN CẢNH BÁO THÀNH NHIỆM VỤ
+        st.divider()
+        ac1, ac2 = st.columns([3.2, 1.3], vertical_alignment="center")
+        with ac1:
+            st.markdown("**Actionable AI:** Tự động chuyển cảnh báo bất thường & rủi ro thành nhiệm vụ giao cho Nhân viên.")
+        with ac2:
+            if st.button("AI tạo nhiệm vụ xử lý", key="btn_ai_create_task", use_container_width=True):
+                with st.spinner("AI đang phân tích cảnh báo & tạo nhiệm vụ..."):
+                    t_ai = call_gemini_action_task(anom_df, promo, return_rate)
+                    new_id = f"CV-{len(tasks_list) + 1:03d}"
+                    tasks_list.insert(0, {
+                        "task_id": new_id,
+                        "title": f"[AI Đề xuất] {t_ai.get('title', 'Rà soát tuần bất thường & tỷ lệ hoàn trả')}",
+                        "assigned_by": f"AI Actionable ({st.session_state['user_name']})",
+                        "assigned_to": "Nhân viên bán hàng",
+                        "priority": t_ai.get("priority", "Cao"),
+                        "deadline": (today_vn() + timedelta(days=int(t_ai.get("days", 2)))).strftime("%d/%m/%Y"),
+                        "status": "Đang thực hiện",
+                        "staff_report": "", "leader_feedback": "",
+                        "updated_at": now_vn().strftime("%d/%m/%Y %H:%M"),
+                    })
+                    save_json_list(tasks_path, tasks_list)
+                    st.session_state["last_success_msg"] = f"AI đã tạo nhiệm vụ {new_id} và đẩy thẳng sang tab PHÂN CÔNG & BÁO CÁO!"
+                    st.rerun()
+
 elif page == "PHÂN CÔNG & BÁO CÁO":
     if not tasks_list:
         tasks_list = [{"task_id": "CV-001", "title": "Đối chiếu đơn phát sinh tuần & kiểm tra lý do hoàn trả", "assigned_by": "Trưởng nhóm (Leader)", "assigned_to": "Nhân viên bán hàng", "priority": "Cao", "deadline": (today_vn() + timedelta(days=2)).strftime("%d/%m/%Y"), "status": "Đang thực hiện", "staff_report": "", "leader_feedback": "", "updated_at": now_vn().strftime("%d/%m/%Y %H:%M")}]
@@ -1055,7 +1075,7 @@ elif page == "PHÂN CÔNG & BÁO CÁO":
 elif page == "PHÁT SINH & DATA FLOW":
     with st.container(border=True):
         st.markdown("#### 1. Sơ đồ Luồng dữ liệu Python (Data Flow)")
-        st.markdown("""<div class="flow-wrap"><div class="flow-box"><div class="flow-step">Bước 1</div><div class="flow-title">Data_Sales & AI OCR</div><div class="flow-desc">Đọc tệp .xlsx & ảnh hóa đơn Gemini Vision.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-amber"><div class="flow-step" style="color:#d97706;">Bước 2</div><div class="flow-title">Làm sạch & Audit</div><div class="flow-desc">Tách Thô / Sạch / Bị lọc khớp 100%.</div></div><div class="flow-arrow">→</div><div class="flow-box"><div class="flow-step">Bước 3</div><div class="flow-title">Star Schema</div><div class="flow-desc">Gộp 6 bảng & tính KPI Tổng, Tuần.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-green"><div class="flow-step">Bước 4</div><div class="flow-title">AI / ML & What-If</div><div class="flow-desc">Random Forest, Isolation Forest & Chat AI.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-green"><div class="flow-step">Bước 5</div><div class="flow-title">Duyệt 3 cấp & GitHub</div><div class="flow-desc">NV → Leader → Admin chốt & đồng bộ.</div></div></div>""", unsafe_allow_html=True)
+        st.markdown("""<div class="flow-wrap"><div class="flow-box"><div class="flow-step">Bước 1</div><div class="flow-title">Data_Sales & AI OCR</div><div class="flow-desc">Đọc tệp .xlsx & ảnh hóa đơn Gemini Vision.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-amber"><div class="flow-step" style="color:#d97706;">Bước 2</div><div class="flow-title">Làm sạch & Audit</div><div class="flow-desc">Tách Thô / Sạch / Bị lọc khớp 100%.</div></div><div class="flow-arrow">→</div><div class="flow-box"><div class="flow-step">Bước 3</div><div class="flow-title">Star Schema</div><div class="flow-desc">Gộp 6 bảng & tính 18 KPI Tổng.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-green"><div class="flow-step">Bước 4</div><div class="flow-title">AI / ML & Text-to-Chart</div><div class="flow-desc">Random Forest, What-If, Chat & Actionable AI.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-green"><div class="flow-step">Bước 5</div><div class="flow-title">Duyệt 3 cấp & GitHub</div><div class="flow-desc">NV → Leader → Admin chốt & đồng bộ.</div></div></div>""", unsafe_allow_html=True)
 
     if pending_queue:
         st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
@@ -1139,6 +1159,17 @@ elif page == "PHÁT SINH & DATA FLOW":
                         open_overview_dialog({"kind": "return", "title": "ĐƠN TRẢ HÀNG", "payload": {"order_id": int(ret_oid), "return_date": ret_date, "return_reason": ret_reason, "return_qty": int(ret_qty), "refund_amount": float(ret_ref)}, "overview_fields": {"Mã đơn": f"#{int(ret_oid)}", "Lý do": ret_reason, "Tiền hoàn": f"{ret_ref:,.0f}"}})
     with in2:
         with st.container(border=True):
+            st.markdown("#### Tải lên tệp Excel dữ liệu phát sinh (.xlsx)")
+            uploaded_file = st.file_uploader("Chọn tệp Excel bán / trả hàng", type=["xlsx"], key="excel_tx_uploader")
+            if st.button("Xem trước Overview tệp Excel", use_container_width=True, disabled=(uploaded_file is None)):
+                if uploaded_file is not None:
+                    open_overview_dialog({
+                        "kind": "excel", "title": "TỆP DỮ LIỆU EXCEL MỚI",
+                        "payload": {"file_name": uploaded_file.name, "file_bytes": uploaded_file.getbuffer().tobytes(), "file_size_kb": uploaded_file.size / 1024.0},
+                        "overview_fields": {"Phân loại": "Tải tệp Excel (.xlsx)", "Tên tệp": uploaded_file.name, "Dung lượng": f"{uploaded_file.size / 1024:,.1f} KB", "Thư mục đích": "Data_Sales"}
+                    })
+        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+        with st.container(border=True):
             st.markdown("#### Lịch sử phê duyệt & cập nhật")
             if update_history: st.dataframe(pd.DataFrame(update_history), use_container_width=True, hide_index=True)
             else: st.info("Chưa có giao dịch phát sinh.")
@@ -1154,35 +1185,55 @@ elif page == "BẢNG SỐ LIỆU":
 
 
 # =====================================================================
-# 9. NÚT TRỢ LÝ AI NỔI TRÒN MÀU XANH CYAN & POPUP CHAT
+# 9. NÚT TRỢ LÝ AI NỔI & POPUP CHAT HỖ TRỢ TEXT-TO-CHART
 # =====================================================================
-@st.dialog("TRỢ LÝ AI PHÂN TÍCH KINH DOANH (GEMINI)", width="large")
+@st.dialog("TRỢ LÝ AI PHÂN TÍCH & VẼ BIỂU ĐỒ (GEMINI)", width="large")
 def open_ai_assistant_dialog():
-    st.caption("Hỏi đáp trực tiếp trên số liệu đang lọc, dự báo ML 3 tháng và cảnh báo rủi ro.")
-    quick_qs = ["Tóm tắt tình hình kinh doanh", "Điểm nghẽn làm giảm lợi nhuận?", "Đề xuất 3 việc cho tháng tới", "Cách giảm tỷ lệ hoàn trả?"]
+    st.caption("Hỏi đáp số liệu hoặc gõ 'Vẽ biểu đồ...' để AI tự tạo biểu đồ trực tiếp từ dữ liệu đang lọc.")
+    quick_qs = [
+        "Tóm tắt tình hình kinh doanh",
+        "Vẽ biểu đồ lợi nhuận theo khu vực và quý",
+        "Vẽ biểu đồ tròn doanh thu theo danh mục",
+        "Đề xuất 3 việc cho tháng tới",
+    ]
     chosen_q = None
     for row_qs in [quick_qs[:2], quick_qs[2:]]:
         for col, q_txt in zip(st.columns(2, gap="small"), row_qs):
             with col:
                 if st.button(q_txt, key=f"ai_q_{q_txt}", use_container_width=True): chosen_q = q_txt
     st.divider()
-    for msg in st.session_state["ai_chat_history"]:
+    for idx_m, msg in enumerate(st.session_state["ai_chat_history"]):
         cls = "chat-bubble-user" if msg["role"] == "user" else "chat-bubble-ai"
         prefix = "<b>Bạn:</b> " if msg["role"] == "user" else "<b>Trợ lý AI:</b> "
         st.markdown(f"<div class='{cls}'>{prefix}{msg['content']}</div>", unsafe_allow_html=True)
+        if msg.get("chart_spec"):
+            st.plotly_chart(build_dynamic_chart(df_filtered, msg["chart_spec"]), use_container_width=True, theme=None, key=f"ai_chart_{idx_m}")
+
     with st.form("ai_popup_chat_form", clear_on_submit=True):
         c_in, c_send, c_clr = st.columns([4.2, 1, 1], vertical_alignment="center")
-        with c_in: typed_q = st.text_input("Câu hỏi", label_visibility="collapsed", placeholder="Đặt câu hỏi về doanh thu, lợi nhuận, rủi ro...")
+        with c_in: typed_q = st.text_input("Câu hỏi", label_visibility="collapsed", placeholder="Hỏi số liệu hoặc gõ: Vẽ biểu đồ doanh thu theo kênh bán...")
         with c_send: sent = st.form_submit_button("Gửi", use_container_width=True)
         with c_clr: cleared = st.form_submit_button("Xóa", use_container_width=True)
     if cleared: st.session_state["ai_chat_history"] = []; st.rerun()
+
     user_q = chosen_q or (typed_q.strip() if sent and typed_q.strip() else None)
     if user_q:
         st.session_state["ai_chat_history"].append({"role": "user", "content": user_q})
-        with st.spinner("Trợ lý AI đang phân tích..."):
-            ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
-        st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans}); st.rerun()
+        q_low = user_q.lower()
+        is_chart_req = any(k in q_low for k in ["vẽ", "biểu đồ", "chart", "đồ thị"])
+        with st.spinner("Trợ lý AI đang xử lý..."):
+            if is_chart_req:
+                spec = call_gemini_chart_spec(user_q)
+                if spec:
+                    st.session_state["ai_chat_history"].append({"role": "assistant", "content": f"Đã vẽ xong biểu đồ **{spec.get('title', '')}** dựa trên dữ liệu đang lọc:", "chart_spec": spec})
+                else:
+                    ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
+                    st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
+            else:
+                ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
+                st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
+        st.rerun()
 
 
-if st.button("\u200b", key="fab_ai_btn", help="Mở Trợ lý AI Phân tích Kinh doanh"):
+if st.button("\u200b", key="fab_ai_btn", help="Mở Trợ lý AI Phân tích & Vẽ biểu đồ"):
     open_ai_assistant_dialog()
