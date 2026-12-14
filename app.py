@@ -1008,31 +1008,39 @@ elif page == "DỰ BÁO ML & RỦI RO":
             st.caption(f"Isolation Forest phát hiện **{len(anom_df)} tuần bất thường**:")
             st.dataframe(anom_df.head(8), use_container_width=True, hide_index=True)
 
-        # ACTIONABLE AI: TỰ ĐỘNG BIẾN CẢNH BÁO THÀNH NHIỆM VỤ CÓ HƯỚNG DẪN CHI TIẾT
-        st.divider()
-        ac1, ac2 = st.columns([3.2, 1.3], vertical_alignment="center")
-        with ac1:
-            st.markdown("**Actionable AI:** Tự động chuyển cảnh báo bất thường & rủi ro thành nhiệm vụ giao cho Nhân viên.")
-        with ac2:
-            if st.button("AI tạo nhiệm vụ xử lý", key="btn_ai_create_task", use_container_width=True):
-                with st.spinner("AI đang phân tích cảnh báo & tạo nhiệm vụ..."):
-                    t_ai = call_gemini_action_task(anom_df, promo, return_rate)
-                    new_id = f"CV-{len(tasks_list) + 1:03d}"
-                    tasks_list.insert(0, {
-                        "task_id": new_id,
-                        "title": f"[AI Đề xuất] {t_ai.get('title', 'Rà soát tuần bất thường & tỷ lệ hoàn trả')}",
-                        "detail": t_ai.get("detail", "Rà soát các tuần bất thường trong tab Dự báo ML & đối chiếu đơn hoàn trả."),
-                        "assigned_by": f"AI Actionable ({st.session_state['user_name']})",
-                        "assigned_to": "Nhân viên bán hàng",
-                        "priority": t_ai.get("priority", "Cao"),
-                        "deadline": (today_vn() + timedelta(days=int(t_ai.get("days", 2)))).strftime("%d/%m/%Y"),
-                        "status": "Đang thực hiện",
-                        "staff_report": "", "leader_feedback": "",
-                        "updated_at": now_vn().strftime("%d/%m/%Y %H:%M"),
-                    })
-                    save_json_list(tasks_path, tasks_list)
-                    st.session_state["last_success_msg"] = f"AI đã tạo nhiệm vụ {new_id} và đẩy thẳng sang tab PHÂN CÔNG & BÁO CÁO!"
-                    st.rerun()
+        # ACTIONABLE AI: CHỈ HIỆN CHO ADMIN & LEADER — VỪA GIAO VIỆC VỪA GHI CHI TIẾT
+        if is_admin or is_leader:
+            st.divider()
+            ac1, ac2 = st.columns([3.2, 1.3], vertical_alignment="center")
+            with ac1:
+                st.markdown("**Actionable AI:** Tự động chuyển cảnh báo bất thường & rủi ro thành nhiệm vụ (kèm hướng dẫn chi tiết) giao cho Nhân viên.")
+            with ac2:
+                if st.button("AI tạo nhiệm vụ xử lý", key="btn_ai_create_task", use_container_width=True):
+                    with st.spinner("AI đang phân tích cảnh báo & soạn chi tiết nhiệm vụ..."):
+                        t_ai = call_gemini_action_task(anom_df, promo, return_rate)
+                        new_id = f"CV-{len(tasks_list) + 1:03d}"
+                        detail_txt = str(t_ai.get("detail", "")).strip()
+                        if not detail_txt:
+                            detail_txt = (
+                                f"- **Tuần cần kiểm tra:** {anom_df.iloc[0]['YearWeek'] if not anom_df.empty else 'Tuần gần nhất'}.\n"
+                                f"- **Tỷ lệ hoàn trả hiện tại:** {return_rate:.2%} — rà soát các đơn hoàn trả và nhóm khuyến mãi lỗ gộp.\n"
+                                "- **Yêu cầu báo cáo:** Tổng hợp nguyên nhân gốc rễ và gửi lại Leader trước hạn chót."
+                            )
+                        tasks_list.insert(0, {
+                            "task_id": new_id,
+                            "title": f"[AI Đề xuất] {t_ai.get('title', 'Rà soát tuần bất thường & tỷ lệ hoàn trả')}",
+                            "detail": detail_txt,
+                            "assigned_by": f"AI Actionable ({st.session_state['user_name']})",
+                            "assigned_to": "Nhân viên bán hàng",
+                            "priority": t_ai.get("priority", "Cao"),
+                            "deadline": (today_vn() + timedelta(days=int(t_ai.get("days", 2)))).strftime("%d/%m/%Y"),
+                            "status": "Đang thực hiện",
+                            "staff_report": "", "leader_feedback": "",
+                            "updated_at": now_vn().strftime("%d/%m/%Y %H:%M"),
+                        })
+                        save_json_list(tasks_path, tasks_list)
+                        st.session_state["last_success_msg"] = f"AI đã tạo nhiệm vụ {new_id} (kèm hướng dẫn chi tiết) và đẩy sang tab PHÂN CÔNG & BÁO CÁO!"
+                        st.rerun()
 
 elif page == "PHÂN CÔNG & BÁO CÁO":
     if not tasks_list:
@@ -1071,7 +1079,7 @@ elif page == "PHÂN CÔNG & BÁO CÁO":
             for idx_t, t in enumerate(tasks_list):
                 st.markdown(f"**[{t['task_id']}] {t['title']}**")
                 st.caption(f"{t['assigned_by']} → {t['assigned_to']} | Ưu tiên: {t['priority']} | Hạn: {t['deadline']} | **{t['status']}**")
-                with st.expander("Xem chi tiết nhiệm vụ & Hướng dẫn xử lý"):
+                with st.expander("Xem chi tiết nhiệm vụ"):
                     st.markdown(t.get("detail") or "Chưa có mô tả chi tiết cho nhiệm vụ này.")
                     st.caption(f"Cập nhật lần cuối: {t.get('updated_at', 'N/A')}")
                     if t.get("leader_feedback"):
