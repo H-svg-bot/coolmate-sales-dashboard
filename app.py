@@ -6,6 +6,7 @@ import base64
 import shutil
 import pickle
 import zipfile
+import requests
 from datetime import datetime, date
 import pandas as pd
 import numpy as np
@@ -182,7 +183,7 @@ is_admin = st.session_state["user_role"] == "admin"
 
 
 # =====================================================================
-# 2. HÀM XỬ LÝ DỮ LIỆU, KIỂM TOÁN THÔ/SẠCH/BỊ LỌC & DUYỆT ĐƠN
+# 2. HÀM XỬ LÝ DỮ LIỆU, KIỂM TOÁN THÔ/SẠCH/BỊ LỌC & ĐỒNG BỘ GITHUB API
 # =====================================================================
 def fmt_short(v):
     av = abs(v)
@@ -454,16 +455,52 @@ def save_return_transaction(p):
     return rid
 
 
+def push_file_to_github(local_path, repo_path, commit_msg="Auto sync from Streamlit"):
+    try:
+        token = st.secrets.get("GITHUB_TOKEN", "")
+        repo = st.secrets.get("GITHUB_REPO", "")
+        branch = st.secrets.get("GITHUB_BRANCH", "main")
+    except Exception:
+        return False, "Chưa cấu hình Secrets (đang chạy cục bộ)."
+    if not token or not repo:
+        return False, "Chưa cấu hình GITHUB_TOKEN / GITHUB_REPO."
+
+    url = f"https://api.github.com/repos/{repo}/contents/{repo_path}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+    }
+
+    sha = None
+    res_get = requests.get(url, headers=headers, params={"ref": branch}, timeout=15)
+    if res_get.status_code == 200:
+        sha = res_get.json().get("sha")
+
+    with open(local_path, "rb") as f:
+        content_b64 = base64.b64encode(f.read()).decode("utf-8")
+
+    payload = {"message": commit_msg, "content": content_b64, "branch": branch}
+    if sha:
+        payload["sha"] = sha
+
+    res_put = requests.put(url, headers=headers, json=payload, timeout=30)
+    if res_put.status_code in (200, 201):
+        return True, "Đã đồng bộ vĩnh viễn lên GitHub."
+    return False, f"Lỗi GitHub API ({res_put.status_code})"
+
+
 def commit_transaction_to_dashboard(kind, p):
     if kind == "sale":
         oid = save_sale_transaction(p)
+        _, sync_msg = push_file_to_github(manual_excel_path, "Data_Sales/Du_lieu_phat_sinh_web.xlsx", f"Add sale order #{oid}")
         net_add = float(p["qty"]) * float(p["unit_price"]) - float(p["discount_amt"])
         ts = append_update_history("Bán hàng", f"Đơn #{oid} | {p['category']} | {p['region']} | +{net_add:,.0f}", "Đã duyệt")
-        return f"Đã duyệt & tích hợp ĐƠN BÁN HÀNG #{oid} lúc {ts} vào Dashboard."
+        return f"Đã duyệt ĐƠN BÁN HÀNG #{oid} lúc {ts}. ({sync_msg})"
     if kind == "return":
         rid = save_return_transaction(p)
+        _, sync_msg = push_file_to_github(manual_excel_path, "Data_Sales/Du_lieu_phat_sinh_web.xlsx", f"Add return {rid}")
         ts = append_update_history("Trả hàng", f"{rid} | Đơn #{int(p['order_id'])} | -{float(p['refund_amount']):,.0f}", "Đã duyệt")
-        return f"Đã duyệt & tích hợp ĐƠN TRẢ HÀNG {rid} lúc {ts}."
+        return f"Đã duyệt ĐƠN TRẢ HÀNG {rid} lúc {ts}. ({sync_msg})"
     if kind == "excel":
         os.makedirs(data_dir, exist_ok=True)
         dest_path = os.path.join(data_dir, p["file_name"])
@@ -471,8 +508,9 @@ def commit_transaction_to_dashboard(kind, p):
             shutil.move(p["temp_path"], dest_path)
         elif "file_bytes" in p:
             with open(dest_path, "wb") as f: f.write(p["file_bytes"])
+        _, sync_msg = push_file_to_github(dest_path, f"Data_Sales/{p['file_name']}", f"Upload {p['file_name']}")
         ts = append_update_history("Tải tệp Excel (.xlsx)", f"Tệp: {p['file_name']} ({p['file_size_kb']:,.1f} KB)", "Đã duyệt")
-        return f"Đã duyệt & nạp tệp '{p['file_name']}' lúc {ts} vào Dashboard."
+        return f"Đã duyệt & nạp tệp '{p['file_name']}' lúc {ts}. ({sync_msg})"
     return "Đã cập nhật."
 
 
