@@ -318,10 +318,10 @@ with st.sidebar:
     f_month = st.selectbox("Tháng", ["Tất cả"] + list(range(1, 13)))
     weeks = ["Tất cả"] + sorted(df_all["YearWeek"].unique().tolist(), reverse=True)
     f_week = st.selectbox("Tuần (YearWeek)", weeks)
-    f_cat = st.selectbox("Danh mục", ["Tất cả"] + sorted(df_all["category"].astype(str).unique().tolist()))
-    f_reg = st.selectbox("Khu vực", ["Tất cả"] + sorted(df_all["region"].astype(str).unique().tolist()))
-    f_chn = st.selectbox("Kênh bán", ["Tất cả"] + sorted(df_all["channel_group"].astype(str).unique().tolist()))
-    f_prm = st.selectbox("Loại khuyến mãi", ["Tất cả"] + sorted(df_all["promo_type"].astype(str).unique().tolist()))
+    f_cat = st.selectbox("Danh mục", ["Tất cả"] + sorted(df_all["category"].dropna().astype(str).unique().tolist()))
+    f_reg = st.selectbox("Khu vực", ["Tất cả"] + sorted(df_all["region"].dropna().astype(str).unique().tolist()))
+    f_chn = st.selectbox("Kênh bán", ["Tất cả"] + sorted(df_all["channel_group"].dropna().astype(str).unique().tolist()))
+    f_prm = st.selectbox("Loại khuyến mãi", ["Tất cả"] + sorted(df_all["promo_type"].fillna("Không KM").astype(str).unique().tolist()))
 
 # Áp dụng lọc
 df = df_all.copy()
