@@ -1,0 +1,22 @@
+{
+  "nv_an": {
+    "password": "123",
+    "full_name": "Nguyễn Văn An",
+    "role": "Staff",
+    "role_history": [
+      {"from": "Staff", "to": "Staff", "date": "2026-01-01", "by": "System"}
+    ]
+  },
+  "leader_binh": {
+    "password": "123",
+    "full_name": "Trần Thị Bình",
+    "role": "Leader",
+    "role_history": []
+  },
+  "admin": {
+    "password": "admin123",
+    "full_name": "Quản trị viên (Manager)",
+    "role": "Manager",
+    "role_history": []
+  }
+}

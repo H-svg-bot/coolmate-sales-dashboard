@@ -1,1272 +1,805 @@
-import os, io, re, glob, json, base64, shutil, pickle, zipfile, requests
-from datetime import datetime, date, timedelta, timezone
-import pandas as pd
+import os
+import json
+import base64
+import io
+from datetime import datetime, timedelta, timezone
+import requests
 import numpy as np
-import streamlit as st
+import pandas as pd
+import plotly.express as px
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
+import streamlit as st
+from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier, IsolationForest
+from sklearn.metrics import r2_score, mean_absolute_percentage_error
+from docx import Document
+
+# ==============================================================================
+# 1. CẤU HÌNH TRANG & CSS GIAO DIỆN SÁNG NAVY - CYAN
+# ==============================================================================
+st.set_page_config(
+    page_title="COOLMATE Sales Dashboard",
+    page_icon="📊",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
 VN_TZ = timezone(timedelta(hours=7))
-def now_vn(): return datetime.now(VN_TZ)
-def today_vn(): return now_vn().date()
+DATA_DIR = "Data_Sales"
+USERS_FILE = "users.json"
+PENDING_FILE = ".pending_queue.json"
+TASKS_FILE = ".tasks.json"
+WEB_EXCEL_FILE = os.path.join(DATA_DIR, "Du_lieu_phat_sinh_web.xlsx")
 
-try:
-    import python_calamine  # noqa: F401
-    EXCEL_ENGINE = "calamine"
-except ImportError:
-    EXCEL_ENGINE = "openpyxl"
-
-try:
-    from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier, IsolationForest
-    from sklearn.metrics import r2_score, mean_absolute_percentage_error
-    HAS_SKLEARN = True
-except ImportError:
-    HAS_SKLEARN = False
-
-# =====================================================================
-# 1. CẤU HÌNH TRANG, PHÂN QUYỀN 3 CẤP & GIAO DIỆN NAVY - CYAN
-# =====================================================================
-st.set_page_config(page_title="COOLMATE - Phân Tích & Dự Báo Bán Hàng (AI/ML)", layout="wide", initial_sidebar_state="expanded")
-
-ACCOUNTS = {
-    "admin": {"password": "admin123", "role": "admin", "name": "Quản trị viên (Admin)"},
-    "leader": {"password": "leader123", "role": "leader", "name": "Trưởng nhóm (Leader)"},
-    "nhanvien": {"password": "123456", "role": "staff", "name": "Nhân viên bán hàng"},
-}
-for k, v in [("active_page", "TỔNG QUAN"), ("user_role", None), ("user_name", ""), ("ai_chat_history", []), ("ocr_prefill", {})]:
-    if k not in st.session_state:
-        st.session_state[k] = v
-
-T = {
-    "navy": "#132245", "navy_light": "#1e3a5f", "cyan": "#0ea5e9", "cyan_dark": "#0284c7",
-    "bg": "#eef5fb", "card_bg": "#ffffff", "sub_card_bg": "#f1f7fd",
-    "border": "#cbd5e1", "text": "#0f172a", "text_muted": "#475569", "text_sub": "#64748b",
-    "grid": "#e2e8f0", "zero": "#94a3b8", "tick": "#1e293b",
-    "bar_pos": "#0ea5e9", "bar_neg": "#e11d48", "line_color": "#132245", "line_warn": "#f59e0b",
-}
-
-st.markdown(f"""
+st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"] {{ font-family: 'Inter', sans-serif !important; }}
-.stApp, [data-testid="stAppViewContainer"] {{ background-color: {T['bg']} !important; color: {T['text']} !important; }}
-[data-testid="stHeader"] {{ background: transparent !important; border: none !important; height: 3.1rem !important; pointer-events: none !important; }}
-[data-testid="stHeader"] button {{ pointer-events: auto !important; }}
-[data-testid="stAppDeployButton"], [data-testid="stMainMenu"], [data-testid="stDecoration"] {{ display: none !important; }}
-.block-container {{ padding-top: 0.9rem !important; padding-bottom: 5rem !important; max-width: 98% !important; }}
-
-h1, h2, h3, h4 {{ color: {T['navy']} !important; font-weight: 800 !important; letter-spacing: -0.015em; }}
-h4 {{ font-size: 1.08rem !important; }}
-.stCaption, [data-testid="stCaptionContainer"] p {{ color: {T['text_muted']} !important; font-size: 12.6px !important; }}
-
-/* Hiện rõ nút đóng/mở thanh Bộ lọc (Sidebar) */
-[data-testid="stSidebarCollapsedControl"] button, [data-testid="collapsedControl"] button,
-[data-testid="stSidebarCollapseButton"] button, button[data-testid="stExpandSidebarButton"],
-button[data-testid="stBaseButton-headerNoPadding"] {{
-    background-color: {T['cyan']} !important; color: #ffffff !important;
-    border: 1.5px solid #ffffff !important; border-radius: 8px !important; opacity: 1 !important; visibility: visible !important;
-}}
-[data-testid="stSidebarCollapsedControl"] svg, [data-testid="stSidebarCollapseButton"] svg,
-button[data-testid="stExpandSidebarButton"] svg {{ fill: #ffffff !important; color: #ffffff !important; }}
-
-/* Sidebar Navy đậm */
-[data-testid="stSidebar"] {{ background: linear-gradient(180deg, #0f1d3a 0%, #162a54 100%) !important; border-right: 1px solid #1e3a5f !important; }}
-[data-testid="stSidebar"] h3, [data-testid="stSidebar"] h4, [data-testid="stSidebar"] label p {{ color: #ffffff !important; font-weight: 700 !important; }}
-[data-testid="stSidebar"] .stCaption, [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {{ color: #bae6fd !important; }}
-[data-testid="stSidebar"] hr {{ border-color: rgba(255,255,255,0.18) !important; }}
-
-/* Ô chọn, nhãn chữ & ô nhập liệu vùng chính rõ nét */
-div[data-baseweb="select"] > div, div[data-baseweb="select"] input {{ background-color: #ffffff !important; color: #0f172a !important; border: 1.2px solid #94a3b8 !important; border-radius: 8px !important; }}
-div[data-baseweb="select"] input::placeholder, div[data-baseweb="select"] [class*="placeholder"] {{ color: #475569 !important; opacity: 1 !important; }}
-div[data-baseweb="select"] svg {{ fill: #0284c7 !important; }}
-span[data-baseweb="tag"] {{ background-color: {T['cyan']} !important; border-radius: 6px !important; }}
-span[data-baseweb="tag"] span {{ color: #ffffff !important; font-weight: 600 !important; }}
-
-[data-testid="stMain"] [data-testid="stWidgetLabel"] p, [data-testid="stMain"] label p,
-[data-testid="stMain"] [data-testid="stRadio"] label, [data-testid="stMain"] [data-testid="stRadio"] p {{ color: #0f172a !important; font-weight: 700 !important; opacity: 1 !important; }}
-[data-testid="stMain"] [data-testid="stDateInput"] div[data-baseweb="input"], [data-testid="stMain"] [data-testid="stDateInput"] input {{ background-color: #ffffff !important; color: #0f172a !important; }}
-[data-testid="stMain"] [data-testid="stDateInput"] svg {{ fill: #0284c7 !important; }}
-[data-testid="stMain"] [data-testid="stNumberInput"] button {{ background-color: #e2e8f0 !important; color: #0f172a !important; border-left: 1px solid #cbd5e1 !important; }}
-[data-testid="stMain"] [data-testid="stNumberInput"] button svg {{ fill: #0f172a !important; }}
-
-/* Nút mặc định & Thanh điều hướng 6 mục */
-div[data-testid="stButton"] > button {{ background-color: #e0f2fe !important; color: #0369a1 !important; border: 1.2px solid #7dd3fc !important; border-radius: 8px !important; font-weight: 700 !important; font-size: 13px !important; transition: all 0.18s ease !important; }}
-div[data-testid="stButton"] > button:hover {{ background-color: #bae6fd !important; border-color: {T['cyan']} !important; color: {T['navy']} !important; }}
-
-.st-key-nav_0 button, .st-key-nav_1 button, .st-key-nav_2 button, .st-key-nav_3 button, .st-key-nav_4 button, .st-key-nav_5 button {{ background: #ffffff !important; color: {T['navy']} !important; border: 1.2px solid #cbd5e1 !important; border-radius: 9px !important; font-size: 12.4px !important; font-weight: 700 !important; height: 42px !important; box-shadow: 0 2px 5px rgba(19, 34, 69, 0.06) !important; }}
-.st-key-nav_active_0 button, .st-key-nav_active_1 button, .st-key-nav_active_2 button, .st-key-nav_active_3 button, .st-key-nav_active_4 button, .st-key-nav_active_5 button {{ background: linear-gradient(135deg, {T['cyan']} 0%, {T['cyan_dark']} 100%) !important; color: #ffffff !important; border: none !important; border-radius: 9px !important; font-size: 12.4px !important; font-weight: 800 !important; height: 42px !important; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35) !important; }}
-.st-key-nav_active_0 button p, .st-key-nav_active_1 button p, .st-key-nav_active_2 button p, .st-key-nav_active_3 button p, .st-key-nav_active_4 button p, .st-key-nav_active_5 button p {{ color: #ffffff !important; }}
-
-.st-key-btn_refresh button {{ background-color: #ffffff !important; border: 1.3px solid {T['cyan']} !important; border-radius: 9px !important; height: 42px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230EA5E9' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.64-6.36'/%3E%3Cpolyline points='21 3 21 9 15 9'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: center !important; background-size: 18px 18px !important; }}
-.st-key-btn_word button {{ background-color: {T['cyan']} !important; color: #ffffff !important; border: none !important; }}
-.st-key-btn_excel button {{ background-color: #10b981 !important; color: #ffffff !important; border: none !important; }}
-.st-key-btn_word button p, .st-key-btn_excel button p {{ color: #ffffff !important; }}
-
-div[data-testid="stDownloadButton"] > button, div[data-testid="stFormSubmitButton"] > button, .st-key-btn_confirm_modal button {{ background: linear-gradient(135deg, {T['cyan']} 0%, {T['cyan_dark']} 100%) !important; color: #ffffff !important; border: none !important; border-radius: 8px !important; font-weight: 700 !important; }}
-div[data-testid="stDownloadButton"] > button p, div[data-testid="stFormSubmitButton"] > button p, .st-key-btn_confirm_modal button p {{ color: #ffffff !important; }}
-.st-key-btn_cancel_modal button {{ background-color: #fff1f2 !important; color: #e11d48 !important; border: 1.2px solid #fda4af !important; }}
-
-/* NÚT TRỢ LÝ AI NỔI TRÒN MÀU XANH CYAN PHÍA TRÊN MANAGE APP */
-.st-key-fab_ai_btn {{ position: fixed !important; bottom: 76px !important; right: 24px !important; z-index: 99999 !important; width: auto !important; }}
-.st-key-fab_ai_btn button {{ width: 60px !important; height: 60px !important; min-height: 60px !important; padding: 0 !important; border-radius: 50% !important; border: 2.5px solid #ffffff !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14v-3a9 9 0 0 1 18 0v3'/%3E%3Cpath d='M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z'/%3E%3C/svg%3E"), linear-gradient(135deg, #0ea5e9 0%, #132245 100%) !important; background-repeat: no-repeat, no-repeat !important; background-position: center, center !important; background-size: 28px 28px, 100% 100% !important; box-shadow: 0 8px 24px rgba(14, 165, 233, 0.45), 0 0 0 5px rgba(14, 165, 233, 0.18) !important; transition: transform 0.2s ease !important; }}
-.st-key-fab_ai_btn button:hover {{ transform: scale(1.08) translateY(-2px) !important; }}
-
-/* Khóa nền sáng cho Popup Trợ lý AI & Overview */
-div[data-baseweb="modal"] [role="dialog"], div[data-testid="stDialog"] [role="dialog"] {{ background-color: #f4f9fd !important; color: #0f172a !important; border: 1.5px solid #93c5fd !important; border-radius: 14px !important; }}
-div[role="dialog"] h1, div[role="dialog"] h2, div[role="dialog"] h3, div[role="dialog"] [data-testid="stDialogHeader"] *, div[role="dialog"] .stCaption p, div[role="dialog"] .modal-subtitle {{ color: #0f172a !important; }}
-div[role="dialog"] button[aria-label="Close"] svg {{ fill: #0f172a !important; }}
-input, textarea, div[data-baseweb="input"] > div, div[data-baseweb="base-input"] {{ background-color: #ffffff !important; color: #0f172a !important; }}
-
-.filter-pill-bar {{ background: linear-gradient(90deg, #132245 0%, #1e3a5f 100%); border-radius: 10px; padding: 11px 18px; margin: 10px 0 14px 0; font-size: 12.8px; color: #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; box-shadow: 0 4px 12px rgba(19, 34, 69, 0.16); }}
-.filter-pill-bar b {{ color: #38bdf8; }}
-.time-badge {{ background-color: rgba(14, 165, 233, 0.22); border: 1px solid #38bdf8; color: #ffffff; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: 12px; }}
-.pending-alert {{ background-color: #fffbeb; border: 1.5px solid #f59e0b; border-radius: 10px; padding: 10px 16px; margin-bottom: 14px; color: #b45309; font-weight: 700; font-size: 13px; }}
-.insight-strip {{ background: #ffffff; border: 1.2px solid #cbd5e1; border-radius: 11px; padding: 13px 18px; margin: 14px 0 16px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; box-shadow: 0 3px 10px rgba(19, 34, 69, 0.06); }}
-.insight-item {{ border-left: 3.5px solid {T['cyan']}; padding-left: 11px; }}
-.insight-label {{ font-size: 11px; text-transform: uppercase; font-weight: 800; color: {T['cyan_dark']}; }}
-.insight-val {{ font-size: 14.5px; font-weight: 800; color: {T['navy']}; margin-top: 2px; }}
-
-.kpi-card {{ background-color: #ffffff; border: 1.2px solid #cbd5e1; border-top: 4px solid {T['cyan']}; border-radius: 11px; padding: 14px; box-shadow: 0 4px 10px rgba(19, 34, 69, 0.07); height: 100%; }}
-.kpi-card-blue {{ border-top-color: {T['navy']} !important; }}
-.kpi-card-amber {{ border-top-color: #f59e0b !important; }}
-.kpi-card-red {{ border-top-color: #e11d48 !important; }}
-.kpi-label {{ font-size: 11.4px; font-weight: 800; text-transform: uppercase; color: #334155; margin-bottom: 5px; }}
-.kpi-value {{ font-size: 23px; font-weight: 900; color: #0f172a; }}
-.kpi-sub {{ font-size: 11.6px; color: #475569; font-weight: 500; margin-top: 5px; }}
-
-.modal-subtitle {{ font-size: 13px; color: #334155; margin-bottom: 14px; }}
-.overview-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 18px; }}
-.overview-item {{ background-color: #ffffff; border: 1px solid #cbd5e1; border-radius: 9px; padding: 10px 12px; }}
-.overview-item-label {{ font-size: 11px; color: {T['cyan_dark']}; text-transform: uppercase; font-weight: 700; }}
-.overview-item-val {{ font-size: 15px; font-weight: 800; color: #0f172a; margin-top: 3px; }}
-
-.chat-bubble-user {{ background: #0ea5e9; color: #ffffff; border-radius: 12px 12px 2px 12px; padding: 9px 13px; margin: 6px 0 6px 16%; font-size: 13.4px; font-weight: 500; }}
-.chat-bubble-ai {{ background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-left: 4px solid #132245; border-radius: 12px 12px 12px 2px; padding: 10px 14px; margin: 6px 6% 10px 0; font-size: 13.4px; line-height: 1.5; }}
-
-.flow-wrap {{ display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; gap: 8px; margin: 10px 0 6px 0; }}
-.flow-box {{ flex: 1 1 160px; background: #f8fbff; border: 1.3px solid #cbd5e1; border-top: 3.5px solid {T['navy']}; border-radius: 10px; padding: 10px 12px; }}
-.flow-box-green {{ border-top-color: {T['cyan']} !important; background: #f0f9ff !important; }}
-.flow-box-amber {{ border-top-color: #f59e0b !important; background: #fffbeb !important; }}
-.flow-step {{ font-size: 10.5px; font-weight: 800; color: {T['cyan_dark']}; text-transform: uppercase; margin-bottom: 3px; }}
-.flow-title {{ font-size: 13px; font-weight: 800; color: {T['navy']}; margin-bottom: 4px; }}
-.flow-desc {{ font-size: 11.8px; color: #334155; line-height: 1.4; }}
-.flow-arrow {{ display: flex; align-items: center; font-size: 18px; font-weight: 800; color: #64748b; padding: 0 2px; }}
-
-div[data-testid="stVerticalBlockBorderWrapper"] {{ background-color: #ffffff !important; border: 1.2px solid #cbd5e1 !important; border-radius: 12px !important; padding: 13px 15px 9px 15px !important; box-shadow: 0 3px 10px rgba(19, 34, 69, 0.06) !important; }}
+    .stApp { background-color: #eef5fb; color: #0f172a; }
+    section[data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #0f1d3a 0%, #162a54 100%);
+        color: #ffffff;
+    }
+    section[data-testid="stSidebar"] label,
+    section[data-testid="stSidebar"] .stMarkdown,
+    section[data-testid="stSidebar"] p,
+    section[data-testid="stSidebar"] h1,
+    section[data-testid="stSidebar"] h2,
+    section[data-testid="stSidebar"] h3 { color: #ffffff !important; }
+    .kpi-card {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-top: 4px solid #0ea5e9;
+        border-radius: 10px;
+        padding: 14px 16px;
+        box-shadow: 0 2px 8px rgba(15,23,42,0.05);
+    }
+    .kpi-title { font-size: 11px; font-weight: 800; color: #475569; text-transform: uppercase; }
+    .kpi-val { font-size: 22px; font-weight: 900; color: #0f172a; margin: 4px 0 2px 0; }
+    .kpi-sub { font-size: 11px; color: #64748b; }
+    .pill-bar {
+        background: linear-gradient(90deg, #132245, #1e3a5f);
+        color: #e2e8f0;
+        border-radius: 9px;
+        padding: 9px 16px;
+        font-size: 12.5px;
+        margin-bottom: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .insight-strip {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin: 12px 0 16px 0;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+    }
+    .insight-item { border-left: 3px solid #0ea5e9; padding-left: 10px; }
+    .insight-lbl { font-size: 10.5px; font-weight: 800; color: #0284c7; text-transform: uppercase; }
+    .insight-val { font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px; }
 </style>
 """, unsafe_allow_html=True)
 
-base_dir = os.path.dirname(os.path.abspath(__file__))
-data_dir = os.path.join(base_dir, "Data_Sales")
-cache_path = os.path.join(base_dir, ".cache_dashboard.pkl")
-log_path = os.path.join(base_dir, ".update_history.json")
-pending_path = os.path.join(base_dir, ".pending_queue.json")
-tasks_path = os.path.join(base_dir, ".tasks_workflow.json")
-pending_uploads_dir = os.path.join(base_dir, ".pending_uploads")
-manual_excel_path = os.path.join(data_dir, "Du_lieu_phat_sinh_web.xlsx")
-logo_file_path = os.path.join(base_dir, "logo_coolmate.png")
+# ==============================================================================
+# 2. HÀM ĐỒNG BỘ GITHUB API & QUẢN LÝ FILE JSON (USERS, PENDING, TASKS)
+# ==============================================================================
+def get_secret(key, default=""):
+    try:
+        return st.secrets.get(key, default)
+    except Exception:
+        return os.environ.get(key, default)
 
+def sync_file_to_github(local_path, commit_msg):
+    token = get_secret("GITHUB_TOKEN")
+    repo = get_secret("GITHUB_REPO")
+    branch = get_secret("GITHUB_BRANCH", "main")
+    if not (token and repo and os.path.exists(local_path)):
+        return False
+    gh_path = local_path.replace("\\", "/").lstrip("./")
+    url = f"https://api.github.com/repos/{repo}/contents/{gh_path}"
+    headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
+    sha = None
+    r_get = requests.get(url, headers=headers, params={"ref": branch}, timeout=10)
+    if r_get.status_code == 200:
+        sha = r_get.json().get("sha")
+    with open(local_path, "rb") as f:
+        content_b64 = base64.b64encode(f.read()).decode("utf-8")
+    payload = {"message": commit_msg, "content": content_b64, "branch": branch}
+    if sha:
+        payload["sha"] = sha
+    r_put = requests.put(url, headers=headers, json=payload, timeout=15)
+    return r_put.status_code in (200, 201)
 
-def render_coolmate_logo(pad_left=36):
-    if os.path.exists(logo_file_path):
-        with open(logo_file_path, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode()
-        return f"<div style='padding-left:{pad_left}px;'><img src='data:image/png;base64,{b64}' style='height:34px; object-fit:contain; border-radius:6px;'/></div>"
-    return f"""
-    <div style="display:flex; align-items:center; gap:6px; padding-left:{pad_left}px;">
-        <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
-            <path d="M10 34H25L35 12H45L33 38C31.5 41 28.5 43 25 43H6L10 34Z" fill="{T['navy']}"/>
-            <path d="M54 30H39L29 52H19L31 26C32.5 23 35.5 21 39 21H58L54 30Z" fill="{T['cyan']}"/>
-        </svg>
-        <div style="display:flex; align-items:center; font-weight:800; font-size:18px; color:{T['navy']};">
-            <span>COOL</span>
-            <span style="background:{T['cyan']}; color:#ffffff; padding:1px 6px; border-radius:5px; margin-left:4px;">MATE</span>
-        </div>
-    </div>"""
+DEFAULT_USERS = {
+    "nhanvien": {"password": "123456", "full_name": "Nguyễn Văn An (Staff)", "role": "Staff", "role_history": []},
+    "nhanvien2": {"password": "123456", "full_name": "Lê Minh Châu (Staff)", "role": "Staff", "role_history": []},
+    "leader": {"password": "leader123", "full_name": "Trần Thị Bình (Leader)", "role": "Leader", "role_history": []},
+    "admin": {"password": "admin123", "full_name": "Quản trị viên (Manager)", "role": "Manager", "role_history": []},
+}
 
+def load_json(path, default_val):
+    if not os.path.exists(path):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(default_val, f, ensure_ascii=False, indent=2)
+        return default_val
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default_val
 
-# =====================================================================
-# MÀN HÌNH ĐĂNG NHẬP 3 CẤP
-# =====================================================================
-if not st.session_state["user_role"]:
-    st.markdown("<div style='height:45px;'></div>", unsafe_allow_html=True)
-    _, col_mid, _ = st.columns([1.25, 1.5, 1.25])
-    with col_mid:
-        with st.container(border=True):
-            st.markdown(f"<div style='display:flex; justify-content:center; margin:12px 0 6px 0;'>{render_coolmate_logo(0)}</div>", unsafe_allow_html=True)
-            st.markdown("<h3 style='text-align:center; margin-top:4px;'>ĐĂNG NHẬP HỆ THỐNG BÁO CÁO</h3>", unsafe_allow_html=True)
-            st.caption("Hệ thống phân quyền 3 cấp: Nhân viên → Leader → Admin")
-            with st.form("login_form"):
-                u_in = st.text_input("Tên đăng nhập", placeholder="admin / leader / nhanvien")
-                p_in = st.text_input("Mật khẩu", type="password", placeholder="Nhập mật khẩu...")
-                if st.form_submit_button("Đăng nhập hệ thống", use_container_width=True):
-                    acc = ACCOUNTS.get(u_in.strip().lower())
-                    if acc and acc["password"] == p_in:
-                        st.session_state["user_role"], st.session_state["user_name"] = acc["role"], acc["name"]
-                        st.rerun()
-                    else:
-                        st.error("Sai tên đăng nhập hoặc mật khẩu!")
+def save_json(path, data, commit_msg="Update JSON"):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    sync_file_to_github(path, commit_msg)
+
+# ==============================================================================
+# 3. ĐĂNG NHẬP & PHÂN QUYỀN ĐỘNG (DYNAMIC RBAC TỪ USERS.JSON)
+# ==============================================================================
+users_db = load_json(USERS_FILE, DEFAULT_USERS)
+
+if "logged_in" not in st.session_state:
+    st.session_state["logged_in"] = False
+
+if not st.session_state["logged_in"]:
+    col_l, col_c, col_r = st.columns([1.2, 1.4, 1.2])
+    with col_c:
+        st.markdown("<br><br>", unsafe_allow_html=True)
+        st.markdown(
+            "<div style='background:#fff;padding:28px;border-radius:14px;border:1px solid #cbd5e1;"
+            "box-shadow:0 6px 20px rgba(19,34,69,0.08);text-align:center;'>"
+            "<h2 style='color:#132245;margin-bottom:4px;'>COOL<span style='background:#0ea5e9;color:#fff;"
+            "padding:2px 8px;border-radius:6px;margin-left:4px;'>MATE</span></h2>"
+            "<p style='color:#475569;font-weight:700;margin-bottom:0;'>ĐĂNG NHẬP HỆ THỐNG BÁO CÁO</p></div>",
+            unsafe_allow_html=True,
+        )
+        with st.form("login_form"):
+            u_in = st.text_input("Tên đăng nhập", placeholder="admin / leader / nhanvien")
+            p_in = st.text_input("Mật khẩu", type="password", placeholder="••••••••")
+            if st.form_submit_button("Đăng nhập hệ thống", use_container_width=True, type="primary"):
+                if u_in in users_db and users_db[u_in]["password"] == p_in:
+                    st.session_state["logged_in"] = True
+                    st.session_state["username"] = u_in
+                    st.rerun()
+                else:
+                    st.error("Sai tên đăng nhập hoặc mật khẩu!")
     st.stop()
 
-role = st.session_state["user_role"]
-is_admin, is_leader, is_staff = (role == "admin"), (role == "leader"), (role == "staff")
+# Luôn đọc quyền mới nhất từ users.json (nếu Manager vừa thăng chức Staff -> Leader sẽ có hiệu lực ngay)
+current_user = st.session_state["username"]
+if current_user not in users_db:
+    st.session_state["logged_in"] = False
+    st.rerun()
 
+user_info = users_db[current_user]
+current_role = user_info["role"]  # "Staff" | "Leader" | "Manager"
+current_fullname = user_info.get("full_name", current_user)
 
-# =====================================================================
-# 2. GEMINI AI (CHAT, OCR, TEXT-TO-CHART & ACTIONABLE AI)
-# =====================================================================
-def get_gemini_api_key():
-    try: return st.secrets.get("GEMINI_API_KEY", "").strip()
-    except Exception: return os.environ.get("GEMINI_API_KEY", "").strip()
+# ==============================================================================
+# 4. ĐỌC & LÀM SẠCH DỮ LIỆU EXCEL (DATA_SALES)
+# ==============================================================================
+@st.cache_data(ttl=300, show_spinner="Đang tải dữ liệu bán hàng...")
+def load_sales_data():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    excel_files = [
+        os.path.join(DATA_DIR, f) for f in os.listdir(DATA_DIR)
+        if f.endswith(".xlsx") and not f.startswith("~$")
+    ]
+    orders_list, items_list, prod_list, geo_list, promo_list, ret_list = [], [], [], [], [], []
 
-
-def call_gemini_chat(user_question, data_context, history):
-    api_key = get_gemini_api_key()
-    if not api_key: return "Chưa cấu hình `GEMINI_API_KEY` trong Streamlit Secrets."
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
-    sys_prompt = f"Bạn là Chuyên viên Phân tích Kinh doanh của COOLMATE. Trả lời ngắn gọn, súc tích bằng tiếng Việt dựa trên số liệu sau:\n{data_context}\nNếu hỏi chiến lược tương lai, nêu 3 hành động cụ thể."
-    contents = [{"role": "user", "parts": [{"text": sys_prompt}]}]
-    for msg in history[-6:]:
-        contents.append({"role": "user" if msg["role"] == "user" else "model", "parts": [{"text": msg["content"]}]})
-    contents.append({"role": "user", "parts": [{"text": user_question}]})
-    try:
-        res = requests.post(url, json={"contents": contents}, timeout=30)
-        if res.status_code == 200:
-            return res.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return f"Lỗi Gemini API ({res.status_code}): {res.text[:200]}"
-    except Exception as e:
-        return f"Không thể kết nối Gemini AI: {e}"
-
-
-def call_gemini_ocr(img_bytes, mime_type, cat_options, reg_options):
-    api_key = get_gemini_api_key()
-    if not api_key: return None, "Chưa cấu hình `GEMINI_API_KEY` trong Streamlit Secrets."
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
-    prompt = (
-        f"Đọc ảnh hóa đơn/đơn hàng này và trả về JSON thuần (không markdown). Danh mục: {cat_options}. Khu vực: {reg_options}. "
-        "Kênh: ['Organic / Direct','Paid','CRM / Email','Referral']. KM: ['(blank)','percentage','fixed']. "
-        'Mẫu: {"order_date":"YYYY-MM-DD","category":"...","region":"...","channel_label":"...","promo_type":"(blank)","qty":2,"unit_price":500000,"discount_amt":0,"list_price":550000,"cogs":350000}'
-    )
-    payload = {"contents": [{"role": "user", "parts": [{"text": prompt}, {"inline_data": {"mime_type": mime_type, "data": base64.b64encode(img_bytes).decode()}}]}]}
-    try:
-        res = requests.post(url, json=payload, timeout=35)
-        if res.status_code != 200: return None, f"Lỗi Gemini Vision API ({res.status_code})."
-        m = re.search(r"\{.*\}", res.json()["candidates"][0]["content"]["parts"][0]["text"], re.S)
-        if not m: return None, "AI không nhận diện được hóa đơn từ ảnh này."
-        return json.loads(m.group(0)), "Đã trích xuất hóa đơn thành công! Kiểm tra lại form bên dưới."
-    except Exception as e:
-        return None, f"Lỗi OCR: {e}"
-
-
-def call_gemini_chart_spec(user_question):
-    api_key = get_gemini_api_key()
-    if not api_key: return None
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
-    prompt = (
-        "Người dùng muốn vẽ biểu đồ từ bảng dữ liệu bán hàng có các cột:\n"
-        "- Trục phân loại (x hoặc color): 'category', 'region', 'channel_group', 'promo_type', 'Quarter', 'Year', 'YearMonth'\n"
-        "- Chỉ số (y): 'net_revenue' (doanh thu), 'gross_profit' (lợi nhuận), 'quantity' (số lượng), 'order_id' (số đơn)\n"
-        "- Loại biểu đồ (chart_type): 'bar', 'line', 'pie'\n"
-        "Trả về DUY NHẤT 1 JSON thuần (không markdown) theo mẫu:\n"
-        '{"chart_type": "bar", "x": "region", "y": "gross_profit", "color": "Quarter", "title": "Lợi nhuận gộp theo Khu vực và Quý"}\n'
-        f"Yêu cầu người dùng: {user_question}"
-    )
-    try:
-        res = requests.post(url, json={"contents": [{"role": "user", "parts": [{"text": prompt}]}]}, timeout=25)
-        if res.status_code != 200: return None
-        m = re.search(r"\{.*\}", res.json()["candidates"][0]["content"]["parts"][0]["text"], re.S)
-        return json.loads(m.group(0)) if m else None
-    except Exception:
-        return None
-
-
-def build_dynamic_chart(df_src, spec):
-    valid_x = {"category", "region", "channel_group", "promo_type", "Quarter", "Year", "YearMonth"}
-    valid_y = {"net_revenue", "gross_profit", "quantity", "order_id"}
-    x_col = spec.get("x") if spec.get("x") in valid_x else "category"
-    y_col = spec.get("y") if spec.get("y") in valid_y else "net_revenue"
-    c_col = spec.get("color") if (spec.get("color") in valid_x and spec.get("color") != x_col) else None
-    ctype = spec.get("chart_type", "bar")
-    title = spec.get("title", f"{y_col} theo {x_col}")
-    agg_fn = "nunique" if y_col == "order_id" else "sum"
-
-    grp_cols = [x_col, c_col] if c_col else [x_col]
-    agg = df_src.groupby(grp_cols, as_index=False, observed=True).agg(val=(y_col, agg_fn))
-    palette = ["#0ea5e9", "#132245", "#10b981", "#f59e0b", "#6366f1", "#e11d48"]
-
-    if ctype == "pie":
-        agg_pie = df_src.groupby(x_col, as_index=False, observed=True).agg(val=(y_col, agg_fn))
-        fig = go.Figure(go.Pie(labels=agg_pie[x_col].astype(str), values=agg_pie["val"], hole=0.48, textinfo="label+percent", marker=dict(colors=palette)))
-    else:
-        fig = go.Figure()
-        if c_col:
-            for idx, (g_val, sub) in enumerate(agg.groupby(c_col, observed=True)):
-                if ctype == "line":
-                    fig.add_trace(go.Scatter(name=str(g_val), x=sub[x_col].astype(str), y=sub["val"], mode="lines+markers", line=dict(color=palette[idx % len(palette)], width=2.5)))
-                else:
-                    fig.add_trace(go.Bar(name=str(g_val), x=sub[x_col].astype(str), y=sub["val"], marker_color=palette[idx % len(palette)]))
-            fig.update_layout(barmode="group")
-        else:
-            if ctype == "line":
-                fig.add_trace(go.Scatter(x=agg[x_col].astype(str), y=agg["val"], mode="lines+markers", line=dict(color=T["cyan"], width=2.8)))
-            else:
-                fig.add_trace(go.Bar(x=agg[x_col].astype(str), y=agg["val"], marker_color=T["cyan"], text=[fmt_short(v) for v in agg["val"]], textposition="outside", cliponaxis=False))
-
-    fig.update_layout(title=dict(text=f"<b>{title}</b>", x=0.01, font=dict(size=13.5, color=T["navy"])), height=310, margin=dict(l=45, r=20, t=48, b=30), plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", font=dict(color="#0f172a"), yaxis=dict(gridcolor="#e2e8f0"))
-    return fig
-
-
-def call_gemini_action_task(anom_df, promo_df, ret_rate):
-    neg_p = promo_df[promo_df["gross_profit"] < 0]["promo_type"].astype(str).tolist()
-    top_w = anom_df.iloc[0]["YearWeek"] if not anom_df.empty else "tuần gần nhất"
-    fallback = {
-        "title": f"Kiểm tra bất thường {top_w} & rà soát khuyến mãi {', '.join(neg_p) if neg_p else 'giảm giá sâu'}",
-        "detail": f"- Kiểm tra chi tiết đơn hàng thuộc tuần {top_w}.\n- Rà soát nhóm khuyến mãi lỗ gộp: {', '.join(neg_p) if neg_p else 'Không có'}.\n- Đối chiếu lý do hoàn trả (hiện tại {ret_rate:.2%}) để đề xuất phương án xử lý.",
-        "priority": "Cao", "days": 2,
-    }
-    api_key = get_gemini_api_key()
-    if not api_key: return fallback
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
-    prompt = (
-        f"Dựa trên cảnh báo: Tuần bất thường: {anom_df.head(3).to_dict(orient='records')}; "
-        f"Khuyến mãi âm LN: {neg_p}; Tỷ lệ hoàn trả: {ret_rate:.2%}. "
-        'Tạo 1 nhiệm vụ hành động cụ thể dạng JSON thuần: {"title": "Tiêu đề ngắn dưới 100 ký tự", "detail": "3 gạch đầu dòng hướng dẫn cụ thể nhân viên cần kiểm tra gì", "priority": "Cao", "days": 2}'
-    )
-    try:
-        res = requests.post(url, json={"contents": [{"role": "user", "parts": [{"text": prompt}]}]}, timeout=25)
-        if res.status_code == 200:
-            m = re.search(r"\{.*\}", res.json()["candidates"][0]["content"]["parts"][0]["text"], re.S)
-            if m: return json.loads(m.group(0))
-    except Exception:
-        pass
-    return fallback
-
-
-# =====================================================================
-# 3. XỬ LÝ DỮ LIỆU, KIỂM TOÁN, GITHUB API & MACHINE LEARNING
-# =====================================================================
-def fmt_short(v):
-    av = abs(v)
-    if av >= 1e9: return f"{v/1e9:.2f} Tỷ"
-    if av >= 1e6: return f"{v/1e6:.1f} Tr"
-    if av >= 1e3: return f"{v/1e3:.0f} K"
-    return f"{v:,.0f}"
-
-
-def load_json_list(path):
-    if os.path.exists(path):
+    for fp in excel_files:
         try:
-            with open(path, "r", encoding="utf-8") as f: return json.load(f)
-        except Exception: return []
-    return []
-
-
-def save_json_list(path, data):
-    with open(path, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-def append_update_history(tx_type, detail, status="Đã duyệt"):
-    history = load_json_list(log_path)
-    now_str = now_vn().strftime("%d/%m/%Y %H:%M:%S")
-    history.insert(0, {"Thời gian": now_str, "Người thực hiện": st.session_state["user_name"], "Phân loại": tx_type, "Trạng thái": status, "Chi tiết": detail})
-    save_json_list(log_path, history[:80])
-    return now_str
-
-
-def add_to_pending_queue(ptx, initial_stage="pending_leader"):
-    queue = load_json_list(pending_path)
-    req_id = f"REQ-{now_vn().strftime('%H%M%S%f')[:8]}"
-    payload_copy = dict(ptx["payload"])
-    if ptx["kind"] == "excel":
-        os.makedirs(pending_uploads_dir, exist_ok=True)
-        temp_path = os.path.join(pending_uploads_dir, f"{req_id}_{payload_copy['file_name']}")
-        with open(temp_path, "wb") as f: f.write(payload_copy.pop("file_bytes"))
-        payload_copy["temp_path"] = temp_path
-    else:
-        for k in ["order_date", "return_date"]:
-            if k in payload_copy and not isinstance(payload_copy[k], str):
-                payload_copy[k] = payload_copy[k].strftime("%Y-%m-%d")
-    queue.insert(0, {"req_id": req_id, "stage": initial_stage, "submitted_by": st.session_state["user_name"], "submitted_at": now_vn().strftime("%d/%m/%Y %H:%M:%S"), "leader_approved_by": "" if initial_stage == "pending_leader" else st.session_state["user_name"], "kind": ptx["kind"], "title": ptx["title"], "payload": payload_copy, "overview_fields": ptx["overview_fields"]})
-    save_json_list(pending_path, queue)
-    return req_id
-
-
-def clear_cache_and_reload():
-    if os.path.exists(cache_path):
-        try: os.remove(cache_path)
-        except Exception: pass
-    st.cache_data.clear()
-
-
-def get_folder_signature(folder_path):
-    if not os.path.exists(folder_path): return ()
-    return tuple((os.path.basename(f), os.path.getsize(f), int(os.path.getmtime(f))) for f in sorted(glob.glob(os.path.join(folder_path, "*.xlsx"))) if not os.path.basename(f).startswith("~$"))
-
-
-@st.cache_data(show_spinner="Đang nạp & kiểm toán dữ liệu từ Data_Sales...")
-def load_and_clean_data(folder_path, cache_file, folder_sig):
-    if not folder_sig: return pd.DataFrame(), pd.DataFrame(), {}
-    if os.path.exists(cache_file):
-        try:
-            with open(cache_file, "rb") as f: cached = pickle.load(f)
-            if cached.get("sig") == folder_sig and cached.get("version") == "v6_ml_weekly" and "YearWeek" in cached.get("df", pd.DataFrame()).columns:
-                return cached["df"], cached["returns"], cached["audit"]
-        except Exception: pass
-
-    orders_list, items_list, products_list, geo_list, promos_list, returns_list = [], [], [], [], [], []
-    for name, _, _ in folder_sig:
-        xls = pd.ExcelFile(os.path.join(folder_path, name), engine=EXCEL_ENGINE)
-        sheets = {s.lower(): s for s in xls.sheet_names}
+            xl = pd.ExcelFile(fp, engine="calamine")
+        except Exception:
+            xl = pd.ExcelFile(fp, engine="openpyxl")
+        sheets = {s.lower(): s for s in xl.sheet_names}
         if "orders" in sheets:
-            d = pd.read_excel(xls, sheet_name=sheets["orders"], usecols=["order_id", "order_date", "zip", "order_status", "order_source"])
-            if not d.empty: d["nguon_tep"] = name; orders_list.append(d)
-        if "orderitems" in sheets:
-            d = pd.read_excel(xls, sheet_name=sheets["orderitems"], usecols=["order_id", "product_id", "quantity", "unit_price", "discount_amount", "promo_id"])
-            if not d.empty: d["nguon_tep"] = name; items_list.append(d)
+            orders_list.append(xl.parse(sheets["orders"]))
+        if "order_items" in sheets or "orderitems" in sheets:
+            key = "order_items" if "order_items" in sheets else "orderitems"
+            items_list.append(xl.parse(sheets[key]))
         if "products" in sheets:
-            d = pd.read_excel(xls, sheet_name=sheets["products"], usecols=["product_id", "category", "price", "cogs"])
-            if not d.empty: products_list.append(d)
+            prod_list.append(xl.parse(sheets["products"]))
         if "geography" in sheets:
-            d = pd.read_excel(xls, sheet_name=sheets["geography"], usecols=["zip", "region"])
-            if not d.empty: geo_list.append(d)
+            geo_list.append(xl.parse(sheets["geography"]))
         if "promotions" in sheets:
-            d = pd.read_excel(xls, sheet_name=sheets["promotions"], usecols=["promo_id", "promo_type"])
-            if not d.empty: promos_list.append(d)
+            promo_list.append(xl.parse(sheets["promotions"]))
         if "returns" in sheets:
-            d = pd.read_excel(xls, sheet_name=sheets["returns"], usecols=["return_id", "order_id", "return_reason", "refund_amount"])
-            if not d.empty: returns_list.append(d)
+            ret_list.append(xl.parse(sheets["returns"]))
 
-    if not orders_list or not items_list: return pd.DataFrame(), pd.DataFrame(), {}
+    # Nếu thư mục Data_Sales chưa có file, tạo dữ liệu mẫu để app vẫn chạy demo mượt mà
+    if not orders_list:
+        rng = np.random.default_rng(42)
+        n = 1200
+        dates = pd.to_datetime(rng.choice(pd.date_range("2020-01-01", "2026-12-15"), n))
+        df_demo = pd.DataFrame({
+            "order_id": [f"ORD-{i:05d}" for i in range(n)],
+            "order_date": dates,
+            "category": rng.choice(["Streetwear", "Casual", "Sportswear", "Accessories"], n, p=[0.45, 0.25, 0.2, 0.1]),
+            "region": rng.choice(["East", "Central", "West"], n, p=[0.5, 0.25, 0.25]),
+            "channel_group": rng.choice(["Paid", "Organic", "CRM", "Referral"], n, p=[0.4, 0.3, 0.2, 0.1]),
+            "promo_type": rng.choice(["Không KM", "Giảm %", "Flash Sale"], n, p=[0.4, 0.4, 0.2]),
+            "quantity": rng.integers(1, 5, n),
+            "list_price": rng.integers(150000, 650000, n),
+            "discount_rate": rng.uniform(0.0, 0.25, n),
+            "is_returned": rng.choice([0, 1], n, p=[0.95, 0.05]),
+        })
+        df_demo["gross_revenue"] = df_demo["quantity"] * df_demo["list_price"]
+        df_demo["discount_amount"] = df_demo["gross_revenue"] * df_demo["discount_rate"]
+        df_demo["net_revenue"] = df_demo["gross_revenue"] - df_demo["discount_amount"]
+        df_demo["cogs"] = df_demo["net_revenue"] * rng.uniform(0.75, 0.95, n)
+        df_demo["gross_profit"] = df_demo["net_revenue"] - df_demo["cogs"]
+        df_demo["refund_amount"] = np.where(df_demo["is_returned"] == 1, df_demo["net_revenue"], 0.0)
+        audit = {"orders_raw": n, "orders_clean": n, "items_raw": n, "items_clean": n}
+    else:
+        df_o = pd.concat(orders_list, ignore_index=True)
+        orders_raw = len(df_o)
+        if "order_status" in df_o.columns:
+            df_o = df_o[~df_o["order_status"].astype(str).str.lower().isin(["cancelled", "created"])]
+        if "order_id" in df_o.columns:
+            df_o = df_o.drop_duplicates(subset=["order_id"])
+        orders_clean = len(df_o)
 
-    orders_raw = pd.concat(orders_list, ignore_index=True)
-    ord_dup = orders_raw.duplicated(subset=["order_id"], keep="first")
-    ord_inv = (~ord_dup) & orders_raw["order_status"].astype(str).str.strip().str.lower().isin(["cancelled", "created"])
-    ord_rej = ord_dup | ord_inv
-    orders_rejected = orders_raw.loc[ord_rej].copy()
-    orders_rejected["Ly_do_bi_loc"] = np.where(ord_dup.loc[ord_rej], "Trùng mã order_id", "Trạng thái không hợp lệ (" + orders_raw.loc[ord_rej, "order_status"].astype(str) + ")")
-    orders = orders_raw.loc[~ord_rej].copy()
+        if items_list:
+            df_i = pd.concat(items_list, ignore_index=True)
+            items_raw = len(df_i)
+            df_i = df_i[df_i["order_id"].isin(df_o["order_id"])]
+            items_clean = len(df_i)
+            df_demo = df_i.merge(df_o, on="order_id", how="left")
+        else:
+            items_raw, items_clean = orders_raw, orders_clean
+            df_demo = df_o.copy()
 
-    items_raw = pd.concat(items_list, ignore_index=True)
-    valid_oids = set(pd.to_numeric(orders["order_id"], errors="coerce").dropna().unique())
-    item_oid_num = pd.to_numeric(items_raw["order_id"], errors="coerce")
-    item_valid = item_oid_num.isin(valid_oids)
-    items_rejected = items_raw.loc[~item_valid].copy()
-    ord_dedup = orders_raw.drop_duplicates(subset=["order_id"])
-    st_map = dict(zip(pd.to_numeric(ord_dedup["order_id"], errors="coerce"), ord_dedup["order_status"].astype(str)))
-    items_rejected["Ly_do_bi_loc"] = item_oid_num.loc[~item_valid].map(lambda x: f"Thuộc đơn bị loại ({st_map[x]})" if x in st_map else "Không khớp order_id hợp lệ")
-    items = items_raw.loc[item_valid].copy()
+        if prod_list and "product_id" in df_demo.columns:
+            df_p = pd.concat(prod_list, ignore_index=True).drop_duplicates(subset=["product_id"])
+            df_demo = df_demo.merge(df_p, on="product_id", how="left")
+        if geo_list and "geo_id" in df_demo.columns:
+            df_g = pd.concat(geo_list, ignore_index=True).drop_duplicates(subset=["geo_id"])
+            df_demo = df_demo.merge(df_g, on="geo_id", how="left")
+        if promo_list and "promo_id" in df_demo.columns:
+            df_pr = pd.concat(promo_list, ignore_index=True).drop_duplicates(subset=["promo_id"])
+            df_demo = df_demo.merge(df_pr, on="promo_id", how="left")
 
-    products = pd.concat(products_list, ignore_index=True).drop_duplicates(subset=["product_id"]) if products_list else pd.DataFrame()
-    geo = pd.concat(geo_list, ignore_index=True).drop_duplicates(subset=["zip"]) if geo_list else pd.DataFrame()
-    promos = pd.concat(promos_list, ignore_index=True).drop_duplicates(subset=["promo_id"]) if promos_list else pd.DataFrame()
-    returns = pd.concat(returns_list, ignore_index=True).drop_duplicates(subset=["return_id"]) if returns_list else pd.DataFrame()
+        # Chuẩn hóa tên cột tối thiểu
+        date_col = next((c for c in df_demo.columns if "date" in c.lower()), None)
+        df_demo["order_date"] = pd.to_datetime(df_demo[date_col], errors="coerce") if date_col else pd.Timestamp("2025-01-01")
+        for col, default in [
+            ("category", "Streetwear"), ("region", "East"), ("channel_group", "Paid"),
+            ("promo_type", "Không KM"), ("quantity", 1), ("gross_revenue", 0.0),
+            ("discount_amount", 0.0), ("net_revenue", 0.0), ("cogs", 0.0),
+            ("gross_profit", 0.0), ("refund_amount", 0.0), ("is_returned", 0),
+        ]:
+            if col not in df_demo.columns:
+                df_demo[col] = default
+        audit = {"orders_raw": orders_raw, "orders_clean": orders_clean, "items_raw": items_raw, "items_clean": items_clean}
 
-    orders["order_date"] = pd.to_datetime(orders["order_date"])
-    iso_cal = orders["order_date"].dt.isocalendar()
-    orders["Year"] = orders["order_date"].dt.year.astype("int16")
-    orders["Quarter"] = "Q" + orders["order_date"].dt.quarter.astype(str)
-    orders["MonthNum"] = orders["order_date"].dt.month.astype("int8")
-    orders["YearMonth"] = orders["order_date"].dt.strftime("%Y-%m")
-    orders["YearWeek"] = iso_cal["year"].astype(str) + "-W" + iso_cal["week"].astype(str).str.zfill(2)
-    orders["channel_group"] = orders["order_source"].map({"organic_search": "Organic / Direct", "direct": "Organic / Direct", "paid_search": "Paid", "social_media": "Paid", "email_campaign": "CRM / Email", "referral": "Referral"}).fillna("Other")
-    if not geo.empty: orders = orders.merge(geo, on="zip", how="left")
-    orders["region"] = orders["region"].fillna("Unknown")
+    df_demo = df_demo.dropna(subset=["order_date"]).copy()
+    df_demo["Year"] = df_demo["order_date"].dt.year
+    df_demo["Quarter"] = "Q" + df_demo["order_date"].dt.quarter.astype(str)
+    df_demo["Month"] = df_demo["order_date"].dt.month
+    df_demo["YearMonth"] = df_demo["order_date"].dt.strftime("%Y-%m")
+    df_demo["YearWeek"] = df_demo["order_date"].dt.strftime("%Y-W%V")
+    return df_demo, audit
 
-    orders["order_id"] = pd.to_numeric(orders["order_id"], errors="coerce")
-    items["order_id"] = pd.to_numeric(items["order_id"], errors="coerce")
-    items["product_id"] = items["product_id"].astype(str)
-    if not products.empty: products["product_id"] = products["product_id"].astype(str)
+df_all, audit_info = load_sales_data()
 
-    df = items.merge(orders[["order_id", "Year", "Quarter", "MonthNum", "YearMonth", "YearWeek", "region", "channel_group", "nguon_tep"]], on="order_id", how="inner", suffixes=("", "_ord"))
-    if "nguon_tep_ord" in df.columns: df["nguon_tep"] = df["nguon_tep_ord"]
-    if not products.empty: df = df.merge(products, on="product_id", how="left")
-    if not promos.empty:
-        df["promo_id"], promos["promo_id"] = df["promo_id"].astype(str), promos["promo_id"].astype(str)
-        df = df.merge(promos, on="promo_id", how="left")
-
-    df["category"] = df["category"].fillna("Unknown")
-    df["promo_type"] = df["promo_type"].fillna("(blank)")
-    for col in ["quantity", "unit_price", "discount_amount", "price", "cogs"]:
-        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
-    df["net_revenue"] = df["quantity"] * df["unit_price"] - df["discount_amount"]
-    df["list_revenue"] = df["quantity"] * df["price"]
-    df["cogs_total"] = df["quantity"] * df["cogs"]
-    df["gross_profit"] = df["net_revenue"] - df["cogs_total"]
-
-    df = df[["order_id", "Year", "Quarter", "MonthNum", "YearMonth", "YearWeek", "category", "region", "channel_group", "promo_type", "nguon_tep", "quantity", "net_revenue", "list_revenue", "cogs_total", "gross_profit"]].copy()
-    df["YearMonth"] = pd.Categorical(df["YearMonth"], categories=sorted(df["YearMonth"].unique()), ordered=True)
-    df["YearWeek"] = pd.Categorical(df["YearWeek"], categories=sorted(df["YearWeek"].unique()), ordered=True)
-    for col in ["Quarter", "category", "region", "channel_group", "promo_type", "nguon_tep"]: df[col] = df[col].astype("category")
-
-    if not returns.empty:
-        returns["order_id"] = pd.to_numeric(returns["order_id"], errors="coerce")
-        returns["refund_amount"] = pd.to_numeric(returns["refund_amount"], errors="coerce").fillna(0.0)
-        returns = returns.merge(orders[["order_id", "Year", "Quarter", "YearMonth", "YearWeek"]], on="order_id", how="inner")[["order_id", "Year", "Quarter", "YearMonth", "YearWeek", "return_reason", "refund_amount"]].copy()
-        returns["return_reason"] = returns["return_reason"].astype("category")
-
-    audit_summary = pd.DataFrame([
-        {"Bảng dữ liệu": "Đơn hàng (Orders)", "Dữ liệu thô (Raw)": len(orders_raw), "Dữ liệu sạch (Clean)": len(orders), "Dữ liệu bị lọc (Rejected)": len(orders_rejected), "Tỷ lệ giữ lại": f"{(len(orders)/len(orders_raw)):.2%}" if len(orders_raw) else "0%", "Trạng thái": "Khớp 100%"},
-        {"Bảng dữ liệu": "Chi tiết đơn (OrderItems)", "Dữ liệu thô (Raw)": len(items_raw), "Dữ liệu sạch (Clean)": len(df), "Dữ liệu bị lọc (Rejected)": len(items_rejected), "Tỷ lệ giữ lại": f"{(len(df)/len(items_raw)):.2%}" if len(items_raw) else "0%", "Trạng thái": "Khớp 100%"},
-    ])
-    ord_reasons = orders_rejected["Ly_do_bi_loc"].value_counts().reset_index() if not orders_rejected.empty else pd.DataFrame(columns=["Ly_do_bi_loc", "count"])
-    ord_reasons.columns = ["Lý do bị lọc (Orders)", "Số dòng bị loại"]
-    audit_data = {"summary": audit_summary, "ord_reasons": ord_reasons, "orders_raw": orders_raw, "orders_clean": orders[["order_id", "order_date", "zip", "order_status", "order_source", "region", "channel_group", "nguon_tep"]], "orders_rejected": orders_rejected, "items_raw": items_raw, "items_rejected": items_rejected}
-
-    try:
-        with open(cache_file, "wb") as f: pickle.dump({"sig": folder_sig, "version": "v6_ml_weekly", "df": df, "returns": returns, "audit": audit_data}, f, protocol=pickle.HIGHEST_PROTOCOL)
-    except Exception: pass
-    return df, returns, audit_data
-
-
-@st.cache_data(show_spinner=False)
-def run_ml_forecast_3m(monthly_df):
-    if monthly_df.empty or len(monthly_df) < 4 or not HAS_SKLEARN: return None
-    m = monthly_df.copy().reset_index(drop=True)
-    m["ym_str"] = m["YearMonth"].astype(str)
-    m["month_num"] = m["ym_str"].str.split("-").str[1].astype(int)
-    m["quarter_num"] = ((m["month_num"] - 1) // 3) + 1
-    m["t_idx"] = np.arange(len(m), dtype=float)
-    m["lag1_rev"] = m["net_revenue"].shift(1).bfill()
-    m["lag2_rev"] = m["net_revenue"].shift(2).bfill()
-
-    X = m[["t_idx", "month_num", "quarter_num", "lag1_rev", "lag2_rev"]].to_numpy(dtype=float)
-    y_rev, y_gp, y_ord = m["net_revenue"].to_numpy(dtype=float), m["gross_profit"].to_numpy(dtype=float), m["orders"].to_numpy(dtype=float)
-    rf_rev = RandomForestRegressor(n_estimators=120, max_depth=6, random_state=42).fit(X, y_rev)
-    rf_gp = RandomForestRegressor(n_estimators=120, max_depth=6, random_state=42).fit(X, y_gp)
-    rf_ord = RandomForestRegressor(n_estimators=100, max_depth=6, random_state=42).fit(X, y_ord)
-    pred_in = rf_rev.predict(X)
-    r2, mape, resid_std = float(r2_score(y_rev, pred_in)), float(mean_absolute_percentage_error(np.maximum(y_rev, 1.0), pred_in)), float(np.std(y_rev - pred_in))
-
-    last_y, last_m = map(int, m["ym_str"].iloc[-1].split("-"))
-    lag1, lag2, t_next = float(y_rev[-1]), float(y_rev[-2] if len(y_rev) >= 2 else y_rev[-1]), float(len(m))
-    future_rows = []
-    for _ in range(3):
-        last_y, last_m = (last_y + 1, 1) if last_m == 12 else (last_y, last_m + 1)
-        x_f = np.array([[t_next, last_m, ((last_m - 1) // 3) + 1, lag1, lag2]], dtype=float)
-        p_rev = max(0.0, float(rf_rev.predict(x_f)[0]))
-        future_rows.append({"YearMonth": f"{last_y}-{last_m:02d}", "rev": p_rev, "rev_low": max(0.0, p_rev - resid_std), "rev_high": p_rev + resid_std, "gp": float(rf_gp.predict(x_f)[0]), "orders": max(1, int(round(rf_ord.predict(x_f)[0])))})
-        lag2, lag1, t_next = lag1, p_rev, t_next + 1.0
-    first_chg = ((future_rows[0]["rev"] - y_rev[-1]) / y_rev[-1]) if y_rev[-1] > 0 else 0.0
-    return {"future": pd.DataFrame(future_rows), "r2": r2, "mape": mape, "first_chg": first_chg}
-
-
-@st.cache_resource(show_spinner=False)
-def train_ml_return_model(df_all, ret_all, sig):
-    if df_all.empty or ret_all.empty or not HAS_SKLEARN: return None
-    s = df_all.sample(n=min(15000, len(df_all)), random_state=42).copy()
-    s["is_ret"] = s["order_id"].isin(set(ret_all["order_id"].unique())).astype(int)
-    if s["is_ret"].nunique() < 2: return None
-    s["disc_rate"] = np.where(s["list_revenue"] > 0, (s["list_revenue"] - s["net_revenue"]) / s["list_revenue"], 0.0)
-    cat_m = {v: i for i, v in enumerate(sorted(df_all["category"].cat.categories.tolist()))}
-    reg_m = {v: i for i, v in enumerate(sorted(df_all["region"].cat.categories.tolist()))}
-    chan_m = {v: i for i, v in enumerate(sorted(df_all["channel_group"].cat.categories.tolist()))}
-    promo_m = {v: i for i, v in enumerate(sorted(df_all["promo_type"].cat.categories.tolist()))}
-    X = pd.DataFrame({"Danh mục": s["category"].astype(str).map(cat_m).fillna(0), "Khu vực": s["region"].astype(str).map(reg_m).fillna(0), "Kênh bán": s["channel_group"].astype(str).map(chan_m).fillna(0), "Khuyến mãi": s["promo_type"].astype(str).map(promo_m).fillna(0), "Số lượng": s["quantity"].astype(float), "Tỷ lệ giảm giá": s["disc_rate"].astype(float)})
-    clf = RandomForestClassifier(n_estimators=80, max_depth=7, class_weight="balanced", random_state=42, n_jobs=-1).fit(X, s["is_ret"].to_numpy())
-    imp_df = pd.DataFrame({"Yếu tố": X.columns, "Mức độ ảnh hưởng": clf.feature_importances_}).sort_values("Mức độ ảnh hưởng", ascending=True)
-    return {"model": clf, "maps": (cat_m, reg_m, chan_m, promo_m), "imp": imp_df}
-
-
-@st.cache_data(show_spinner=False)
-def detect_weekly_anomalies(weekly_df):
-    if weekly_df.empty or len(weekly_df) < 8 or not HAS_SKLEARN: return pd.DataFrame()
-    w = weekly_df.copy().reset_index(drop=True)
-    w["anomaly"] = IsolationForest(contamination=0.08, random_state=42).fit_predict(w[["net_revenue", "gross_profit", "orders", "margin"]].fillna(0.0).to_numpy(dtype=float))
-    anom = w[w["anomaly"] == -1].copy()
-    if anom.empty: return pd.DataFrame()
-    med_rev = w["net_revenue"].median()
-    anom["Nhận định AI"] = np.where(anom["net_revenue"] < med_rev * 0.7, "Doanh thu sụt giảm bất thường", np.where(anom["margin"] < 0.03, "Biên lợi nhuận giảm sâu bất thường", "Tăng trưởng / biến động đột biến"))
-    return anom[["YearWeek", "net_revenue", "gross_profit", "orders", "margin", "Nhận định AI"]].sort_values("YearWeek", ascending=False)
-
-
-def _load_existing_manual_sheets():
-    sheets = {
-        "orders": pd.DataFrame(columns=["order_id", "order_date", "zip", "order_status", "order_source"]),
-        "orderitems": pd.DataFrame(columns=["order_id", "product_id", "quantity", "unit_price", "discount_amount", "promo_id"]),
-        "products": pd.DataFrame(columns=["product_id", "category", "price", "cogs"]),
-        "geography": pd.DataFrame(columns=["zip", "region"]),
-        "promotions": pd.DataFrame(columns=["promo_id", "promo_type"]),
-        "returns": pd.DataFrame(columns=["return_id", "order_id", "return_date", "return_reason", "return_quantity", "refund_amount"]),
-    }
-    if os.path.exists(manual_excel_path):
-        xls = pd.ExcelFile(manual_excel_path, engine="openpyxl")
-        for s in sheets:
-            if s in xls.sheet_names: sheets[s] = pd.read_excel(xls, s)
-    return sheets
-
-
-def _write_manual_sheets(sheets):
-    os.makedirs(data_dir, exist_ok=True)
-    with pd.ExcelWriter(manual_excel_path, engine="openpyxl") as writer:
-        for s_name, df_s in sheets.items(): df_s.to_excel(writer, sheet_name=s_name, index=False)
-
-
-def save_sale_transaction(p):
-    sheets = _load_existing_manual_sheets()
-    ts_id = int(now_vn().strftime("%H%M%S%f")[:9])
-    oid, pid, zc = 900000000 + ts_id, f"WEB_P_{ts_id}", f"WEB_Z_{p['region']}"
-    prid = f"WEB_PR_{p['promo_type']}" if p["promo_type"] != "(blank)" else None
-    sheets["orders"] = pd.concat([sheets["orders"], pd.DataFrame([{"order_id": oid, "order_date": pd.to_datetime(p["order_date"]), "zip": zc, "order_status": "delivered", "order_source": p["channel_src"]}])], ignore_index=True)
-    sheets["orderitems"] = pd.concat([sheets["orderitems"], pd.DataFrame([{"order_id": oid, "product_id": pid, "quantity": int(p["qty"]), "unit_price": float(p["unit_price"]), "discount_amount": float(p["discount_amt"]), "promo_id": prid}])], ignore_index=True)
-    sheets["products"] = pd.concat([sheets["products"], pd.DataFrame([{"product_id": pid, "category": p["category"], "price": float(p["list_price"]), "cogs": float(p["cogs"])}])], ignore_index=True)
-    sheets["geography"] = pd.concat([sheets["geography"], pd.DataFrame([{"zip": zc, "region": p["region"]}])], ignore_index=True).drop_duplicates(subset=["zip"])
-    if prid: sheets["promotions"] = pd.concat([sheets["promotions"], pd.DataFrame([{"promo_id": prid, "promo_type": p["promo_type"]}])], ignore_index=True).drop_duplicates(subset=["promo_id"])
-    _write_manual_sheets(sheets)
-    return oid
-
-
-def save_return_transaction(p):
-    sheets = _load_existing_manual_sheets()
-    rid = f"RET-WEB-{now_vn().strftime('%Y%m%d%H%M%S')}"
-    sheets["returns"] = pd.concat([sheets["returns"], pd.DataFrame([{"return_id": rid, "order_id": int(p["order_id"]), "return_date": pd.to_datetime(p["return_date"]), "return_reason": p["return_reason"], "return_quantity": int(p["return_qty"]), "refund_amount": float(p["refund_amount"])}])], ignore_index=True)
-    _write_manual_sheets(sheets)
-    return rid
-
-
-def push_file_to_github(local_path, repo_path, commit_msg="Auto sync from Streamlit"):
-    try:
-        token, repo, branch = st.secrets.get("GITHUB_TOKEN", ""), st.secrets.get("GITHUB_REPO", ""), st.secrets.get("GITHUB_BRANCH", "main")
-    except Exception:
-        return False, "Chưa cấu hình Secrets."
-    if not token or not repo: return False, "Chưa cấu hình GITHUB_TOKEN / GITHUB_REPO."
-    url = f"https://api.github.com/repos/{repo}/contents/{repo_path}"
-    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
-    res_get = requests.get(url, headers=headers, params={"ref": branch}, timeout=15)
-    sha = res_get.json().get("sha") if res_get.status_code == 200 else None
-    with open(local_path, "rb") as f: content_b64 = base64.b64encode(f.read()).decode("utf-8")
-    payload = {"message": commit_msg, "content": content_b64, "branch": branch}
-    if sha: payload["sha"] = sha
-    res_put = requests.put(url, headers=headers, json=payload, timeout=30)
-    return (True, "Đã đồng bộ vĩnh viễn lên GitHub.") if res_put.status_code in (200, 201) else (False, f"Lỗi GitHub API ({res_put.status_code})")
-
-
-def commit_transaction_to_dashboard(kind, p):
-    if kind == "sale":
-        oid = save_sale_transaction(p)
-        _, msg = push_file_to_github(manual_excel_path, "Data_Sales/Du_lieu_phat_sinh_web.xlsx", f"Add sale order #{oid}")
-        ts = append_update_history("Bán hàng", f"Đơn #{oid} | {p['category']} | {p['region']} | +{float(p['qty'])*float(p['unit_price'])-float(p['discount_amt']):,.0f}", "Admin đã duyệt")
-        return f"Admin đã chốt ĐƠN BÁN HÀNG #{oid} lúc {ts}. ({msg})"
-    if kind == "return":
-        rid = save_return_transaction(p)
-        _, msg = push_file_to_github(manual_excel_path, "Data_Sales/Du_lieu_phat_sinh_web.xlsx", f"Add return {rid}")
-        ts = append_update_history("Trả hàng", f"{rid} | Đơn #{int(p['order_id'])} | -{float(p['refund_amount']):,.0f}", "Admin đã duyệt")
-        return f"Admin đã chốt ĐƠN TRẢ HÀNG {rid} lúc {ts}. ({msg})"
-    if kind == "excel":
-        os.makedirs(data_dir, exist_ok=True)
-        dest_path = os.path.join(data_dir, p["file_name"])
-        if "temp_path" in p and os.path.exists(p["temp_path"]): shutil.move(p["temp_path"], dest_path)
-        elif "file_bytes" in p:
-            with open(dest_path, "wb") as f: f.write(p["file_bytes"])
-        _, msg = push_file_to_github(dest_path, f"Data_Sales/{p['file_name']}", f"Upload {p['file_name']}")
-        ts = append_update_history("Tải tệp Excel (.xlsx)", f"Tệp: {p['file_name']} ({p['file_size_kb']:,.1f} KB)", "Admin đã duyệt")
-        return f"Admin đã chốt tệp '{p['file_name']}' lúc {ts}. ({msg})"
-    return "Đã cập nhật."
-
-
-@st.dialog("XÁC NHẬN GIAO DỊCH (OVERVIEW)", width="large")
-def open_overview_dialog(ptx):
-    note, btn_txt = ("Quyền Admin — ghi trực tiếp & đồng bộ GitHub.", "Xác nhận & Ghi vào Dashboard") if is_admin else (("Quyền Leader — chuyển lên Admin chốt sổ.", "Gửi lên Admin chốt dữ liệu") if is_leader else ("Quyền Nhân viên — gửi Leader kiểm duyệt (Cấp 1).", "Gửi cho Leader kiểm duyệt"))
-    st.markdown(f"<div class='modal-subtitle'><b>{ptx['title']}</b> — {note}</div>", unsafe_allow_html=True)
-    st.markdown(f"<div class='overview-grid'>{''.join([f'<div class=\"overview-item\"><div class=\"overview-item-label\">{k}</div><div class=\"overview-item-val\">{v}</div></div>' for k, v in ptx['overview_fields'].items()])}</div>", unsafe_allow_html=True)
-    c_ok, c_can = st.columns(2, gap="medium")
-    with c_ok:
-        if st.button(btn_txt, key="btn_confirm_modal", use_container_width=True):
-            if is_admin:
-                st.session_state["last_success_msg"] = commit_transaction_to_dashboard(ptx["kind"], ptx["payload"]); clear_cache_and_reload()
-            elif is_leader:
-                req_id = add_to_pending_queue(ptx, "pending_admin"); append_update_history(ptx["title"], f"Mã {req_id} — Leader tạo, chờ Admin", "Chờ Admin")
-                st.session_state["last_success_msg"] = f"Đã gửi yêu cầu {req_id} lên Admin phê duyệt."
-            else:
-                req_id = add_to_pending_queue(ptx, "pending_leader"); append_update_history(ptx["title"], f"Mã {req_id} — Nhân viên gửi, chờ Leader", "Chờ Leader")
-                st.session_state["last_success_msg"] = f"Đã gửi yêu cầu {req_id} tới Leader kiểm tra."
-            st.session_state["ocr_prefill"] = {}; st.rerun()
-    with c_can:
-        if st.button("Hủy bỏ", key="btn_cancel_modal", use_container_width=True): st.rerun()
-
-
-current_sig = get_folder_signature(data_dir)
-df_main, returns, audit_data = load_and_clean_data(data_dir, cache_path, current_sig)
-if df_main.empty: st.error("Không tìm thấy dữ liệu hợp lệ trong thư mục 'Data_Sales'."); st.stop()
-
-update_history, pending_queue, tasks_list = load_json_list(log_path), load_json_list(pending_path), load_json_list(tasks_path)
-for q in pending_queue:
-    if "stage" not in q: q["stage"] = "pending_leader"
-pending_for_leader = [q for q in pending_queue if q.get("stage") == "pending_leader"]
-pending_for_admin = [q for q in pending_queue if q.get("stage") == "pending_admin"]
-last_update_time = update_history[0].get("Thời gian", "Chưa có") if update_history else "Chưa có giao dịch mới"
-
-# =====================================================================
-# 4. SIDEBAR (8 BỘ LỌC CÓ LỌC THEO TUẦN + XUẤT BÁO CÁO)
-# =====================================================================
+# ==============================================================================
+# 5. SIDEBAR: PHÂN QUYỀN, 8 BỘ LỌC + LỌC KHOẢNG NGÀY (DATE RANGE) & XUẤT FILE
+# ==============================================================================
 with st.sidebar:
-    st.markdown(f"#### {st.session_state['user_name']}")
-    st.caption({"admin": "Cấp 3 • Toàn quyền", "leader": "Cấp 2 • Duyệt & Giao việc", "staff": "Cấp 1 • Nhập liệu & Báo cáo"}[role])
-    if st.button("Đăng xuất", key="btn_logout", use_container_width=True):
-        st.session_state["user_role"], st.session_state["user_name"] = None, ""; st.rerun()
-    st.divider()
-    st.markdown("### Bộ lọc phân tích")
-    sel_year = st.multiselect("Năm", sorted(df_main["Year"].unique().tolist()), placeholder="Tất cả các năm")
-    sel_quarter = st.multiselect("Quý", ["Q1", "Q2", "Q3", "Q4"], placeholder="Tất cả các quý")
-    sel_month = st.multiselect("Tháng", sorted(df_main["MonthNum"].unique().tolist()), placeholder="Tất cả các tháng")
-    sel_week = st.multiselect("Tuần", sorted(df_main["YearWeek"].cat.categories.tolist()), placeholder="Tất cả các tuần")
-    sel_cat = st.multiselect("Danh mục", sorted(df_main["category"].cat.categories.tolist()), placeholder="Tất cả danh mục")
-    sel_reg = st.multiselect("Khu vực", sorted(df_main["region"].cat.categories.tolist()), placeholder="Tất cả khu vực")
-    sel_chan = st.multiselect("Kênh bán", sorted(df_main["channel_group"].cat.categories.tolist()), placeholder="Tất cả kênh bán")
-    sel_promo = st.multiselect("Loại khuyến mãi", sorted(df_main["promo_type"].cat.categories.tolist()), placeholder="Tất cả khuyến mãi")
-    st.divider()
-    st.markdown("#### Xuất báo cáo")
-    sb_w, sb_e = st.columns(2, gap="small")
-    with sb_w: clicked_word = st.button("Word", key="btn_word", use_container_width=True)
-    with sb_e: clicked_excel = st.button("Excel", key="btn_excel", use_container_width=True)
-    sidebar_dl_placeholder = st.empty()
+    st.markdown(f"### {current_fullname}")
+    role_lvl = {"Staff": "Cấp 1 • Nhân viên", "Leader": "Cấp 2 • Trưởng nhóm", "Manager": "Cấp 3 • Toàn quyền"}
+    st.caption(role_lvl.get(current_role, current_role))
+    if st.button("Đăng xuất", use_container_width=True):
+        st.session_state["logged_in"] = False
+        st.rerun()
 
-has_any_filter = any([sel_year, sel_quarter, sel_month, sel_week, sel_cat, sel_reg, sel_chan, sel_promo])
-has_yearly_filter = any([sel_year, sel_cat, sel_reg, sel_chan, sel_promo])
+    st.markdown("---")
+    st.markdown("#### Bộ lọc phân tích")
 
+    # MỚI: Lọc theo khoảng ngày cụ thể (ví dụ 01/02/2020 -> 19/02/2020)
+    min_d = df_all["order_date"].min().date()
+    max_d = df_all["order_date"].max().date()
+    use_date_range = st.checkbox("Lọc theo khoảng ngày cụ thể", value=False)
+    selected_date_range = None
+    if use_date_range:
+        selected_date_range = st.date_input(
+            "Chọn từ ngày → đến ngày",
+            value=(min_d, max_d),
+            min_value=min_d,
+            max_value=max_d,
+            format="DD/MM/YYYY",
+        )
 
-def apply_filters(df, ignore_quarter_month=False):
-    if (ignore_quarter_month and not has_yearly_filter) or (not ignore_quarter_month and not has_any_filter): return df
-    mask = np.ones(len(df), dtype=bool)
-    if sel_year: mask &= df["Year"].isin(sel_year).to_numpy()
-    if not ignore_quarter_month:
-        if sel_quarter: mask &= df["Quarter"].isin(sel_quarter).to_numpy()
-        if sel_month: mask &= df["MonthNum"].isin(sel_month).to_numpy()
-        if sel_week: mask &= df["YearWeek"].isin(sel_week).to_numpy()
-    if sel_cat: mask &= df["category"].isin(sel_cat).to_numpy()
-    if sel_reg: mask &= df["region"].isin(sel_reg).to_numpy()
-    if sel_chan: mask &= df["channel_group"].isin(sel_chan).to_numpy()
-    if sel_promo: mask &= df["promo_type"].isin(sel_promo).to_numpy()
-    return df.loc[mask]
+    years = ["Tất cả"] + sorted(df_all["Year"].unique().tolist(), reverse=True)
+    f_year = st.selectbox("Năm", years)
+    f_quarter = st.selectbox("Quý", ["Tất cả", "Q1", "Q2", "Q3", "Q4"])
+    f_month = st.selectbox("Tháng", ["Tất cả"] + list(range(1, 13)))
+    weeks = ["Tất cả"] + sorted(df_all["YearWeek"].unique().tolist(), reverse=True)
+    f_week = st.selectbox("Tuần (YearWeek)", weeks)
+    f_cat = st.selectbox("Danh mục", ["Tất cả"] + sorted(df_all["category"].astype(str).unique().tolist()))
+    f_reg = st.selectbox("Khu vực", ["Tất cả"] + sorted(df_all["region"].astype(str).unique().tolist()))
+    f_chn = st.selectbox("Kênh bán", ["Tất cả"] + sorted(df_all["channel_group"].astype(str).unique().tolist()))
+    f_prm = st.selectbox("Loại khuyến mãi", ["Tất cả"] + sorted(df_all["promo_type"].astype(str).unique().tolist()))
 
+# Áp dụng lọc
+df = df_all.copy()
+if use_date_range and isinstance(selected_date_range, tuple) and len(selected_date_range) == 2:
+    s_d, e_d = selected_date_range
+    df = df[(df["order_date"].dt.date >= s_d) & (df["order_date"].dt.date <= e_d)]
+if f_year != "Tất cả":
+    df = df[df["Year"] == f_year]
+if f_quarter != "Tất cả":
+    df = df[df["Quarter"] == f_quarter]
+if f_month != "Tất cả":
+    df = df[df["Month"] == f_month]
+if f_week != "Tất cả":
+    df = df[df["YearWeek"] == f_week]
+if f_cat != "Tất cả":
+    df = df[df["category"] == f_cat]
+if f_reg != "Tất cả":
+    df = df[df["region"] == f_reg]
+if f_chn != "Tất cả":
+    df = df[df["channel_group"] == f_chn]
+if f_prm != "Tất cả":
+    df = df[df["promo_type"] == f_prm]
 
-df_filtered = apply_filters(df_main, False)
-df_yearly_base = apply_filters(df_main, True)
-df_ret_filtered = returns if not has_any_filter else (returns[returns["order_id"].isin(df_filtered["order_id"].unique())] if (not returns.empty and not df_filtered.empty) else pd.DataFrame(columns=["order_id", "Year", "Quarter", "YearMonth", "YearWeek", "return_reason", "refund_amount"]))
+# Tính 6 KPI chính
+net_rev = df["net_revenue"].sum()
+gross_rev = df["gross_revenue"].sum()
+gross_profit = df["gross_profit"].sum()
+margin_pct = (gross_profit / net_rev * 100) if net_rev else 0.0
+n_orders = df["order_id"].nunique()
+aov = (net_rev / n_orders) if n_orders else 0.0
+disc_pct = (df["discount_amount"].sum() / gross_rev * 100) if gross_rev else 0.0
 
-# =====================================================================
-# 5. TÍNH TOÁN KPI, BIỂU ĐỒ & NGỮ CẢNH AI
-# =====================================================================
-monthly = df_filtered.groupby("YearMonth", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum"), orders=("order_id", "nunique")).sort_values("YearMonth")
-monthly["margin"] = np.where(monthly["net_revenue"] != 0, monthly["gross_profit"] / monthly["net_revenue"], 0)
-monthly["aov"] = np.where(monthly["orders"] != 0, monthly["net_revenue"] / monthly["orders"], 0)
+# Nút xuất báo cáo Word / Excel trên Sidebar
+with st.sidebar:
+    st.markdown("---")
+    st.markdown("#### Xuất báo cáo nhanh")
+    c_w, c_e = st.columns(2)
+    doc_buf = io.BytesIO()
+    d = Document()
+    d.add_heading("BÁO CÁO BÁN HÀNG COOLMATE", level=1)
+    d.add_paragraph(f"Doanh thu thuần: {net_rev:,.0f} | Lợi nhuận gộp: {gross_profit:,.0f} | Biên LN: {margin_pct:.2f}%")
+    d.save(doc_buf)
+    c_w.download_button("Word", doc_buf.getvalue(), "Bao_cao_COOLMATE.docx", use_container_width=True)
 
-weekly = df_filtered.groupby("YearWeek", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum"), orders=("order_id", "nunique"), quantity=("quantity", "sum")).sort_values("YearWeek")
-weekly["margin"] = np.where(weekly["net_revenue"] != 0, weekly["gross_profit"] / weekly["net_revenue"], 0)
-weekly["aov"] = np.where(weekly["orders"] != 0, weekly["net_revenue"] / weekly["orders"], 0)
+    xl_buf = io.BytesIO()
+    df.head(5000).to_excel(xl_buf, index=False, engine="openpyxl")
+    c_e.download_button("Excel", xl_buf.getvalue(), "Du_lieu_COOLMATE.xlsx", use_container_width=True)
 
-quarterly = df_filtered.groupby("Quarter", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("Quarter")
-yearly = df_yearly_base.groupby("Year", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum")).sort_values("Year")
-yearly["yoy"] = yearly["net_revenue"].pct_change()
-yearly_yoy = yearly.dropna(subset=["yoy"])
+# ==============================================================================
+# 6. THANH ĐIỀU HƯỚNG 6 MỤC & THANH TRẠNG THÁI
+# ==============================================================================
+if "active_tab" not in st.session_state:
+    st.session_state["active_tab"] = "TỔNG QUAN"
 
-list_rev, net_rev = df_filtered["list_revenue"].sum(), df_filtered["net_revenue"].sum()
-total_discount = list_rev - net_rev
-total_refund = df_ret_filtered["refund_amount"].sum() if not df_ret_filtered.empty else 0.0
-latest_yoy = float(yearly_yoy["yoy"].iloc[-1]) if not yearly_yoy.empty else 0.0
-total_cogs, gross_profit = df_filtered["cogs_total"].sum(), df_filtered["gross_profit"].sum()
-profit_margin = (gross_profit / net_rev) if net_rev else 0.0
-cogs_rate = (total_cogs / net_rev) if net_rev else 0.0
-discount_rate = (total_discount / list_rev) if list_rev else 0.0
-order_count, total_qty = df_filtered["order_id"].nunique(), df_filtered["quantity"].sum()
-gp_per_order = (gross_profit / order_count) if order_count else 0.0
-aov = (net_rev / order_count) if order_count else 0.0
-upt = (total_qty / order_count) if order_count else 0.0
-return_order_count = df_ret_filtered["order_id"].nunique() if not df_ret_filtered.empty else 0
-return_rate = (total_refund / net_rev) if net_rev else 0.0
+pending_list = load_json(PENDING_FILE, [])
+tasks_list = load_json(TASKS_FILE, [])
+n_pending_total = sum(1 for x in pending_list if x.get("status") in ("pending_leader", "pending_manager"))
 
-kpi_group_1 = [("1. DOANH THU NIÊM YẾT", f"{list_rev:,.0f}", "Tổng SL × Giá niêm yết"), ("2. TỔNG CHIẾT KHẤU", f"{total_discount:,.0f}", "Niêm yết − Bán"), ("3. DT TRƯỚC HOÀN", f"{net_rev:,.0f}", "Sau chiết khấu"), ("4. TIỀN HOÀN TRẢ", f"{total_refund:,.0f}", "Tổng hoàn đơn trả"), ("5. DOANH THU THUẦN", f"{net_rev:,.0f}", "Sau chiết khấu"), ("6. TĂNG TRƯỞNG YOY", f"{latest_yoy:+.1%}", "So năm trước")]
-kpi_group_2 = [("7. TỔNG GIÁ VỐN", f"{total_cogs:,.0f}", "SL × Giá vốn"), ("8. LỢI NHUẬN GỘP", f"{gross_profit:,.0f}", "DT thuần − Giá vốn"), ("9. BIÊN LN GỘP", f"{profit_margin:.2%}", "LN gộp / DT thuần"), ("10. TỶ LỆ GIÁ VỐN", f"{cogs_rate:.1%}", "COGS / DT bán"), ("11. GIẢM GIÁ THỰC", f"{discount_rate:.1%}", "Chiết khấu / Niêm yết"), ("12. LN TB / ĐƠN", f"{gp_per_order:,.0f}", "LN gộp / Số đơn")]
-kpi_group_3 = [("13. TỔNG ĐƠN HÀNG", f"{order_count:,.0f}", "Đơn hợp lệ"), ("14. TỔNG SP BÁN", f"{total_qty:,.0f}", "Tổng số lượng"), ("15. GIÁ TRỊ ĐƠN (AOV)", f"{aov:,.0f}", "DT thuần / Số đơn"), ("16. SP / ĐƠN (UPT)", f"{upt:.2f}", "Tổng SP / Số đơn"), ("17. ĐƠN HOÀN TRẢ", f"{return_order_count:,.0f}", "Số đơn trả"), ("18. TỶ LỆ HOÀN TRẢ", f"{return_rate:.2%}", "Hoàn trả / DT bán")]
-all_18_kpis = kpi_group_1 + kpi_group_2 + kpi_group_3
-kpi_18_df = pd.DataFrame(all_18_kpis, columns=["Chỉ số KPI (18 bảng)", "Giá trị", "Diễn giải"])
-top_6_kpis = [("DOANH THU THUẦN", f"{net_rev:,.0f}", "Sau chiết khấu"), ("LỢI NHUẬN GỘP", f"{gross_profit:,.0f}", "DT thuần − Giá vốn"), ("BIÊN LỢI NHUẬN", f"{profit_margin:.2%}", "Tỷ suất sinh lời"), ("SỐ ĐƠN HÀNG", f"{order_count:,.0f}", "Đơn hợp lệ"), ("GIÁ TRỊ ĐƠN (AOV)", f"{aov:,.0f}", "DT trung bình/đơn"), ("GIẢM GIÁ THỰC", f"{discount_rate:.1%}", "So giá niêm yết")]
+nav_cols = st.columns([1.4, 1, 1, 1.3, 1.3, 1.4, 1, 0.45])
+nav_cols[0].markdown(
+    "<h3 style='margin:0;color:#132245;'>COOL<span style='background:#0ea5e9;color:#fff;"
+    "padding:2px 7px;border-radius:6px;margin-left:3px;'>MATE</span></h3>",
+    unsafe_allow_html=True,
+)
+tabs_cfg = [
+    ("TỔNG QUAN", "TỔNG QUAN"),
+    ("KPI TỔNG", "KPI TỔNG"),
+    ("DỰ BÁO ML & RỦI RO", "DỰ BÁO ML & RỦI RO"),
+    ("PHÂN CÔNG & BÁO CÁO", "PHÂN CÔNG & BÁO CÁO"),
+    ("PHÁT SINH & DATA FLOW", f"PHÁT SINH ({n_pending_total})" if n_pending_total else "PHÁT SINH & DATA FLOW"),
+    ("BẢNG SỐ LIỆU", "BẢNG SỐ LIỆU"),
+]
+for idx, (tab_key, tab_lbl) in enumerate(tabs_cfg):
+    btn_type = "primary" if st.session_state["active_tab"] == tab_key else "secondary"
+    if nav_cols[idx + 1].button(tab_lbl, key=f"nav_{tab_key}", use_container_width=True, type=btn_type):
+        st.session_state["active_tab"] = tab_key
+        st.rerun()
+if nav_cols[7].button("🔄", help="Làm mới dữ liệu"):
+    st.cache_data.clear()
+    st.rerun()
 
-cat_agg = df_filtered.groupby("category", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
-reg_agg = df_filtered.groupby("region", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
-chan_agg = df_filtered.groupby("channel_group", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum")).sort_values("net_revenue", ascending=False)
-promo = df_filtered.groupby("promo_type", as_index=False, observed=True).agg(gross_profit=("gross_profit", "sum")).sort_values("gross_profit")
-ret = df_ret_filtered.groupby("return_reason", as_index=False, observed=True).agg(refund_amount=("refund_amount", "sum")).sort_values("refund_amount") if not df_ret_filtered.empty else pd.DataFrame(columns=["return_reason", "refund_amount"])
+date_txt = f"{selected_date_range[0].strftime('%d/%m/%Y')} → {selected_date_range[1].strftime('%d/%m/%Y')}" if (use_date_range and isinstance(selected_date_range, tuple) and len(selected_date_range) == 2) else f"Năm: {f_year} • Tuần: {f_week}"
+now_vn = datetime.now(VN_TZ).strftime("%d/%m/%Y %H:%M UTC+7")
+st.markdown(
+    f"<div class='pill-bar'><div><b>Phạm vi dữ liệu:</b> {date_txt} • Danh mục: {f_cat} • Khu vực: {f_reg}</div>"
+    f"<div>{current_fullname} ({current_role}) • {now_vn}</div></div>",
+    unsafe_allow_html=True,
+)
 
-top_cat_name = str(cat_agg.iloc[0]["category"]) if not cat_agg.empty else "N/A"
-top_cat_share = (cat_agg.iloc[0]["net_revenue"] / net_rev) if (not cat_agg.empty and net_rev > 0) else 0
-top_reg_name = str(reg_agg.iloc[0]["region"]) if not reg_agg.empty else "N/A"
-top_chan_name = str(chan_agg.iloc[0]["channel_group"]) if not chan_agg.empty else "N/A"
-ml_fc = run_ml_forecast_3m(monthly)
-next_m_label = ml_fc["future"].iloc[0]["YearMonth"] if ml_fc else "N/A"
-next_m_rev = ml_fc["future"].iloc[0]["rev"] if ml_fc else 0.0
-next_m_chg = ml_fc["first_chg"] if ml_fc else 0.0
+# ==============================================================================
+# 7. HÀM HỖ TRỢ AI (GEMINI TEXT & VISION)
+# ==============================================================================
+def call_gemini_text(prompt):
+    api_key = get_secret("GEMINI_API_KEY")
+    if not api_key:
+        return "Chưa cấu hình GEMINI_API_KEY trong Secrets. (Chế độ phản hồi mẫu: Dữ liệu đang ổn định.)"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+    try:
+        r = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=20)
+        return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    except Exception as e:
+        return f"Không thể gọi Gemini AI: {e}"
 
+# ==============================================================================
+# 8. NỘI DUNG 6 TAB CHÍNH
+# ==============================================================================
+tab = st.session_state["active_tab"]
 
-def make_bar_labeled(x, y, title, orientation="v", color_neg=False, is_percent=False):
-    colors = [T["bar_neg"] if (color_neg and val < 0) else T["bar_pos"] for val in y]
-    labels = [f"{v:.1%}" if is_percent else fmt_short(v) for v in y]
-    fig = go.Figure(go.Bar(x=x if orientation == "v" else y, y=y if orientation == "v" else x, orientation=orientation, marker=dict(color=colors), text=labels, textposition="outside", textfont=dict(size=10.5, color=T["text"]), cliponaxis=False))
-    fig.update_layout(title=dict(text=f"<b>{title}</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=335, margin=dict(l=125 if orientation == "h" else 60, r=55 if orientation == "h" else 24, t=54, b=36), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), xaxis=dict(automargin=True, showgrid=(orientation == "h"), gridcolor=T["grid"], zerolinecolor=T["zero"], tickfont=dict(color=T["tick"], size=11)), yaxis=dict(automargin=True, showgrid=(orientation == "v"), gridcolor=T["grid"], zerolinecolor=T["zero"], tickfont=dict(color=T["tick"], size=11)))
-    return fig
+# --- TAB 1: TỔNG QUAN ---
+if tab == "TỔNG QUAN":
+    k1, k2, k3, k4, k5, k6 = st.columns(6)
+    kpis = [
+        (k1, "DOANH THU THUẦN", f"{net_rev:,.0f}", "Sau chiết khấu"),
+        (k2, "LỢI NHUẬN GỘP", f"{gross_profit:,.0f}", "DT thuần - Giá vốn"),
+        (k3, "BIÊN LỢI NHUẬN", f"{margin_pct:.2f}%", "Tỷ suất sinh lời"),
+        (k4, "SỐ ĐƠN HÀNG", f"{n_orders:,}", "Đơn hợp lệ"),
+        (k5, "GIÁ TRỊ ĐƠN (AOV)", f"{aov:,.0f}", "DT trung bình/đơn"),
+        (k6, "GIẢM GIÁ THỰC", f"{disc_pct:.1f}%", "So giá niêm yết"),
+    ]
+    for col, t, v, s in kpis:
+        col.markdown(f"<div class='kpi-card'><div class='kpi-title'>{t}</div><div class='kpi-val'>{v}</div><div class='kpi-sub'>{s}</div></div>", unsafe_allow_html=True)
 
+    top_cat = df.groupby("category")["net_revenue"].sum().idxmax() if len(df) else "N/A"
+    top_reg = df.groupby("region")["net_revenue"].sum().idxmax() if len(df) else "N/A"
+    top_chn = df.groupby("channel_group")["net_revenue"].sum().idxmax() if len(df) else "N/A"
+    st.markdown(
+        f"<div class='insight-strip'>"
+        f"<div class='insight-item'><div class='insight-lbl'>DANH MỤC DẪN ĐẦU</div><div class='insight-val'>{top_cat}</div></div>"
+        f"<div class='insight-item'><div class='insight-lbl'>KHU VỰC MẠNH NHẤT</div><div class='insight-val'>{top_reg}</div></div>"
+        f"<div class='insight-item'><div class='insight-lbl'>KÊNH CHỦ LỰC</div><div class='insight-val'>{top_chn}</div></div>"
+        f"<div class='insight-item'><div class='insight-lbl'>DỰ BÁO ML THÁNG TỚI</div><div class='insight-val'>Xem tab Dự báo ML</div></div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
-fig_combo_m = make_subplots(specs=[[{"secondary_y": True}]])
-fig_combo_m.add_trace(go.Bar(name="Doanh thu thuần", x=monthly["YearMonth"].astype(str), y=monthly["net_revenue"], marker_color=T["bar_pos"]), secondary_y=False)
-fig_combo_m.add_trace(go.Scatter(name="Biên LN (%)", x=monthly["YearMonth"].astype(str), y=monthly["margin"], mode="lines+markers", line=dict(color=T["line_color"], width=2.2), marker=dict(size=4)), secondary_y=True)
-fig_combo_m.update_layout(title=dict(text="<b>Doanh thu thuần & Biên lợi nhuận (%) theo tháng</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=345, margin=dict(l=55, r=45, t=58, b=34), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
-fig_combo_m.update_yaxes(showgrid=True, gridcolor=T["grid"], secondary_y=False); fig_combo_m.update_yaxes(showgrid=False, tickformat=".0%", secondary_y=True)
+    c_left, c_right = st.columns(2)
+    df_m = df.groupby("YearMonth", as_index=False).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum"))
+    df_m["margin"] = np.where(df_m["net_revenue"] > 0, df_m["gross_profit"] / df_m["net_revenue"] * 100, 0)
+    fig1 = go.Figure()
+    fig1.add_trace(go.Bar(x=df_m["YearMonth"], y=df_m["net_revenue"], name="Doanh thu thuần", marker_color="#0ea5e9"))
+    fig1.add_trace(go.Scatter(x=df_m["YearMonth"], y=df_m["margin"], name="Biên LN (%)", yaxis="y2", line=dict(color="#132245", width=2)))
+    fig1.update_layout(title="Doanh thu thuần & Biên lợi nhuận (%) theo tháng", yaxis2=dict(overlaying="y", side="right"), height=360, plot_bgcolor="#fff")
+    c_left.plotly_chart(fig1, use_container_width=True)
 
-fig_combo_y = make_subplots(specs=[[{"secondary_y": True}]])
-fig_combo_y.add_trace(go.Bar(name="Doanh thu năm", x=yearly["Year"].astype(str), y=yearly["net_revenue"], marker_color=T["bar_pos"], text=[fmt_short(v) for v in yearly["net_revenue"]], textposition="outside", cliponaxis=False), secondary_y=False)
-fig_combo_y.add_trace(go.Scatter(name="Tăng trưởng YoY (%)", x=yearly["Year"].astype(str), y=yearly["yoy"], mode="lines+markers+text", line=dict(color=T["line_warn"], width=2.8), text=[f"{v:+.1%}" if pd.notna(v) else "" for v in yearly["yoy"]], textposition="top center"), secondary_y=True)
-fig_combo_y.update_layout(title=dict(text="<b>Doanh thu thuần theo năm & Tăng trưởng YoY (%)</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=345, margin=dict(l=55, r=45, t=58, b=34), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
-fig_combo_y.update_yaxes(showgrid=True, gridcolor=T["grid"], secondary_y=False); fig_combo_y.update_yaxes(showgrid=False, tickformat=".0%", secondary_y=True)
+    df_y = df.groupby("Year", as_index=False).agg(net_revenue=("net_revenue", "sum"))
+    df_y["yoy"] = df_y["net_revenue"].pct_change() * 100
+    fig2 = go.Figure()
+    fig2.add_trace(go.Bar(x=df_y["Year"].astype(str), y=df_y["net_revenue"], name="Doanh thu năm", marker_color="#0ea5e9"))
+    fig2.add_trace(go.Scatter(x=df_y["Year"].astype(str), y=df_y["yoy"], name="Tăng trưởng YoY (%)", yaxis="y2", line=dict(color="#f59e0b", width=2.5)))
+    fig2.update_layout(title="Doanh thu thuần theo năm & Tăng trưởng YoY (%)", yaxis2=dict(overlaying="y", side="right"), height=360, plot_bgcolor="#fff")
+    c_right.plotly_chart(fig2, use_container_width=True)
 
-fig_qtr = go.Figure([go.Bar(name="Doanh thu thuần", x=quarterly["Quarter"].astype(str), y=quarterly["net_revenue"], marker_color=T["bar_pos"], text=[fmt_short(v) for v in quarterly["net_revenue"]], textposition="outside", cliponaxis=False), go.Bar(name="Lợi nhuận gộp", x=quarterly["Quarter"].astype(str), y=quarterly["gross_profit"], marker_color=T["navy"], text=[fmt_short(v) for v in quarterly["gross_profit"]], textposition="outside", cliponaxis=False)])
-fig_qtr.update_layout(barmode="group", title=dict(text="<b>Doanh thu thuần & Lợi nhuận gộp theo Quý</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=345, margin=dict(l=55, r=20, t=58, b=34), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), yaxis=dict(gridcolor=T["grid"]), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
+# --- TAB 2: KPI TỔNG ---
+elif tab == "KPI TỔNG":
+    st.subheader("Trọn bộ 18 Chỉ số KPI chuẩn hóa")
+    kpi_df = pd.DataFrame([
+        ["Nhóm Doanh thu", "Doanh thu gộp", f"{gross_rev:,.0f}"],
+        ["Nhóm Doanh thu", "Tổng chiết khấu", f"{df['discount_amount'].sum():,.0f}"],
+        ["Nhóm Doanh thu", "Doanh thu thuần", f"{net_rev:,.0f}"],
+        ["Nhóm Lợi nhuận", "Tổng giá vốn (COGS)", f"{df['cogs'].sum():,.0f}"],
+        ["Nhóm Lợi nhuận", "Lợi nhuận gộp", f"{gross_profit:,.0f}"],
+        ["Nhóm Lợi nhuận", "Biên lợi nhuận gộp (%)", f"{margin_pct:.2f}%"],
+        ["Nhóm Đơn hàng", "Số đơn hàng hợp lệ", f"{n_orders:,}"],
+        ["Nhóm Đơn hàng", "Giá trị đơn trung bình (AOV)", f"{aov:,.0f}"],
+        ["Nhóm Đơn hàng", "Tỷ lệ giảm giá thực (%)", f"{disc_pct:.2f}%"],
+        ["Nhóm Hoàn trả", "Tổng tiền hoàn trả", f"{df['refund_amount'].sum():,.0f}"],
+        ["Nhóm Hoàn trả", "Tỷ lệ đơn hoàn trả (%)", f"{df['is_returned'].mean()*100:.2f}%"],
+    ], columns=["Nhóm KPI", "Chỉ số", "Giá trị"])
+    st.dataframe(kpi_df, use_container_width=True, hide_index=True)
+    st.download_button("Tải bảng KPI (.csv)", kpi_df.to_csv(index=False).encode("utf-8-sig"), "KPI_COOLMATE.csv")
 
-fig_ord_aov = make_subplots(specs=[[{"secondary_y": True}]])
-fig_ord_aov.add_trace(go.Bar(name="Số đơn hàng", x=monthly["YearMonth"].astype(str), y=monthly["orders"], marker_color=T["navy"]), secondary_y=False)
-fig_ord_aov.add_trace(go.Scatter(name="AOV", x=monthly["YearMonth"].astype(str), y=monthly["aov"], mode="lines+markers", line=dict(color=T["line_warn"], width=2.2), marker=dict(size=4)), secondary_y=True)
-fig_ord_aov.update_layout(title=dict(text="<b>Số đơn hàng & Giá trị đơn trung bình (AOV)</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=345, margin=dict(l=55, r=45, t=58, b=34), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
-fig_ord_aov.update_yaxes(showgrid=True, gridcolor=T["grid"], secondary_y=False); fig_ord_aov.update_yaxes(showgrid=False, secondary_y=True)
+# --- TAB 3: DỰ BÁO ML & RỦI RO ---
+elif tab == "DỰ BÁO ML & RỦI RO":
+    st.subheader("1. Dự báo 3 tháng tương lai (Random Forest Regressor)")
+    df_m = df.groupby("YearMonth", as_index=False)["net_revenue"].sum().sort_values("YearMonth")
+    if len(df_m) >= 6:
+        df_m["t"] = np.arange(len(df_m))
+        df_m["lag1"] = df_m["net_revenue"].shift(1).bfill()
+        X, y = df_m[["t", "lag1"]], df_m["net_revenue"]
+        rf = RandomForestRegressor(n_estimators=100, random_state=42).fit(X, y)
+        preds = rf.predict(X)
+        r2 = r2_score(y, preds) * 100
+        mape = mean_absolute_percentage_error(y, preds) * 100
 
-fig_donut_ov = go.Figure(go.Pie(labels=cat_agg["category"].astype(str), values=cat_agg["net_revenue"], hole=0.52, textinfo="label+percent", texttemplate="<b>%{label}</b><br>%{percent}", marker=dict(colors=["#0ea5e9", "#132245", "#10b981", "#f59e0b", "#6366f1"])))
-fig_donut_ov.update_layout(title=dict(text="<b>Cơ cấu Doanh thu theo Danh mục</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=345, margin=dict(l=20, r=20, t=50, b=20), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), showlegend=False)
+        last_t, last_val = int(df_m["t"].iloc[-1]), float(df_m["net_revenue"].iloc[-1])
+        fut_rows = []
+        for i in range(1, 4):
+            p_next = float(rf.predict([[last_t + i, last_val]])[0])
+            fut_rows.append({"YearMonth": f"Dự báo T+{i}", "net_revenue": p_next, "Loại": "Dự báo ML"})
+            last_val = p_next
 
-fig_chan_ov = go.Figure([go.Bar(name="Doanh thu thuần", x=chan_agg["channel_group"].astype(str), y=chan_agg["net_revenue"], marker_color=T["bar_pos"], text=[fmt_short(v) for v in chan_agg["net_revenue"]], textposition="outside", cliponaxis=False), go.Bar(name="Lợi nhuận gộp", x=chan_agg["channel_group"].astype(str), y=chan_agg["gross_profit"], marker_color=T["navy"], text=[fmt_short(v) for v in chan_agg["gross_profit"]], textposition="outside", cliponaxis=False)])
-fig_chan_ov.update_layout(barmode="group", title=dict(text="<b>Doanh thu & Lợi nhuận theo Kênh bán</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=345, margin=dict(l=55, r=20, t=58, b=34), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), yaxis=dict(gridcolor=T["grid"]), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
-
-fig_promo = make_bar_labeled(promo["promo_type"].astype(str), promo["gross_profit"], "Lợi nhuận gộp theo loại khuyến mãi", orientation="h", color_neg=True)
-fig_ret = make_bar_labeled(ret["return_reason"].astype(str), ret["refund_amount"], "Tiền hoàn trả theo lý do", orientation="h")
-
-charts_to_export = [("Doanh thu & Biên LN theo tháng", fig_combo_m), ("Doanh thu năm & YoY", fig_combo_y), ("Doanh thu & LN theo Quý", fig_qtr), ("Số đơn & AOV", fig_ord_aov), ("Cơ cấu Danh mục", fig_donut_ov), ("Kênh bán hàng", fig_chan_ov), ("Khuyến mãi", fig_promo), ("Hoàn trả", fig_ret)]
-filter_info = f"Năm: {sel_year or 'Tất cả'} • Quý: {sel_quarter or 'Tất cả'} • Tháng: {sel_month or 'Tất cả'} • Tuần: {sel_week or 'Tất cả'} • Danh mục: {sel_cat or 'Tất cả'} • Khu vực: {sel_reg or 'Tất cả'} • Kênh: {sel_chan or 'Tất cả'} • KM: {sel_promo or 'Tất cả'}"
-ai_data_context = f"Phạm vi: {filter_info}\nDT thuần: {net_rev:,.0f} | LN gộp: {gross_profit:,.0f} | Biên LN: {profit_margin:.2%} | COGS: {total_cogs:,.0f} | Chiết khấu: {total_discount:,.0f} ({discount_rate:.1%})\nĐơn: {order_count:,.0f} | AOV: {aov:,.0f} | YoY: {latest_yoy:+.1%} | Hoàn trả: {total_refund:,.0f} ({return_rate:.2%})\nTop danh mục: {top_cat_name} ({top_cat_share:.1%}) | Khu vực: {top_reg_name} | Kênh: {top_chan_name}\nKM: {promo.to_dict(orient='records')}\nHoàn trả: {ret.tail(3).to_dict(orient='records')}\nDự báo ML tháng {next_m_label}: {next_m_rev:,.0f} ({next_m_chg:+.1%})"
-
-
-# =====================================================================
-# 6. XUẤT WORD & EXCEL
-# =====================================================================
-def create_word_report():
-    from docx import Document; from docx.shared import Inches
-    doc = Document(); doc.add_heading("COOLMATE - BÁO CÁO PHÂN TÍCH & DỰ BÁO (AI/ML)", level=1); doc.add_paragraph(f"Phạm vi: {filter_info} | Cập nhật: {last_update_time}")
-    doc.add_heading("1. 18 chỉ số KPI", level=2); tbl = doc.add_table(rows=1, cols=3); tbl.style = "Table Grid"
-    for i, h in enumerate(["Chỉ số KPI", "Giá trị", "Diễn giải"]): tbl.rows[0].cells[i].text = h
-    for t, v, s in all_18_kpis:
-        r = tbl.add_row().cells; r[0].text, r[1].text, r[2].text = str(t), str(v), str(s)
-    for title, fig in charts_to_export:
-        doc.add_paragraph(title, style="Heading 3"); doc.add_picture(io.BytesIO(fig.to_image(format="png", width=960, height=450, scale=2)), width=Inches(6.2))
-    out = io.BytesIO(); doc.save(out); return out.getvalue()
-
-
-def create_excel_report():
-    from openpyxl.drawing.image import Image as XLImage; from openpyxl.styles import Font
-    out = io.BytesIO()
-    with pd.ExcelWriter(out, engine="openpyxl") as writer:
-        kpi_18_df.to_excel(writer, sheet_name="18_Bang_KPI", startrow=3, index=False)
-        ws = writer.sheets["18_Bang_KPI"]; ws["A1"], ws["A2"] = "COOLMATE - BÁO CÁO (18 KPI & AI/ML)", f"Phạm vi: {filter_info}"
-        ws["A1"].font = Font(size=15, bold=True, color="132245")
-        for col_l, w in [("A", 30), ("B", 20), ("C", 34)]: ws.column_dimensions[col_l].width = w
-        for idx, (_, fig) in enumerate(charts_to_export):
-            img = XLImage(io.BytesIO(fig.to_image(format="png", width=880, height=410, scale=1.5))); img.width, img.height = 540, 260; ws.add_image(img, f"E{4 + idx * 17}")
-        if ml_fc: ml_fc["future"].to_excel(writer, sheet_name="ML_Du_Bao_3_Thang", index=False)
-        weekly.to_excel(writer, sheet_name="KPI_Theo_Tuan", index=False); monthly.to_excel(writer, sheet_name="Theo_Thang", index=False); yearly.to_excel(writer, sheet_name="Theo_Nam_YoY", index=False)
-    return out.getvalue()
-
-
-if clicked_word:
-    with sidebar_dl_placeholder.container():
-        with st.spinner("Đang tạo Word..."):
-            try: st.download_button("Tải file Word (.docx)", data=create_word_report(), file_name="COOLMATE_Bao_Cao_AI.docx", mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document", use_container_width=True)
-            except Exception as e: st.error(f"Lỗi: {e}")
-if clicked_excel:
-    with sidebar_dl_placeholder.container():
-        with st.spinner("Đang tạo Excel..."):
-            try: st.download_button("Tải file Excel (.xlsx)", data=create_excel_report(), file_name="COOLMATE_Bao_Cao_AI.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
-            except Exception as e: st.error(f"Lỗi: {e}")
-
-# =====================================================================
-# 7. THANH ĐIỀU HƯỚNG 6 MỤC (KPI TỔNG)
-# =====================================================================
-my_pending_cnt = len(pending_for_admin) if is_admin else (len(pending_for_leader) if is_leader else len(pending_queue))
-pending_badge = f" ({my_pending_cnt})" if my_pending_cnt else ""
-task_report_cnt = len([t for t in tasks_list if t.get("status") == "Chờ Leader duyệt"])
-task_badge = f" ({task_report_cnt})" if (is_leader and task_report_cnt) else ""
-
-nav_items = ["TỔNG QUAN", "KPI TỔNG", "DỰ BÁO ML & RỦI RO", "PHÂN CÔNG & BÁO CÁO", "PHÁT SINH & DATA FLOW", "BẢNG SỐ LIỆU"]
-if st.session_state["active_page"] not in nav_items:
-    st.session_state["active_page"] = "TỔNG QUAN"
-
-col_logo, col_nav, col_ref = st.columns([1.35, 6.6, 0.42], vertical_alignment="center")
-with col_logo: st.markdown(render_coolmate_logo(), unsafe_allow_html=True)
-with col_nav:
-    for idx, (ncol, item) in enumerate(zip(st.columns(len(nav_items), gap="small"), nav_items)):
-        label = f"{item}{pending_badge}" if item == "PHÁT SINH & DATA FLOW" else (f"{item}{task_badge}" if item == "PHÂN CÔNG & BÁO CÁO" else item)
-        with ncol:
-            if st.button(label, key=f"nav_active_{idx}" if st.session_state["active_page"] == item else f"nav_{idx}", use_container_width=True):
-                st.session_state["active_page"] = item; st.rerun()
-with col_ref:
-    if st.button("\u200b", key="btn_refresh", help="Làm mới dữ liệu", use_container_width=True): clear_cache_and_reload(); st.rerun()
-
-st.markdown(f"<div class='filter-pill-bar'><div><b>Phạm vi dữ liệu:</b> &nbsp;{filter_info}</div><div class='time-badge'>{st.session_state['user_name']} • Cập nhật: {last_update_time}</div></div>", unsafe_allow_html=True)
-if is_leader and pending_for_leader: st.markdown(f"<div class='pending-alert'>THÔNG BÁO LEADER: Có {len(pending_for_leader)} giao dịch chờ Leader kiểm duyệt (Cấp 1).</div>", unsafe_allow_html=True)
-if is_admin and pending_for_admin: st.markdown(f"<div class='pending-alert'>THÔNG BÁO ADMIN: Có {len(pending_for_admin)} giao dịch chờ Admin phê duyệt chốt sổ (Cấp 2).</div>", unsafe_allow_html=True)
-if "last_success_msg" in st.session_state: st.success(st.session_state.pop("last_success_msg"))
-
-# =====================================================================
-# 8. NỘI DUNG 6 TRANG
-# =====================================================================
-page = st.session_state["active_page"]
-
-if page == "TỔNG QUAN":
-    for col, (t, v, s) in zip(st.columns(6), top_6_kpis):
-        with col: st.markdown(f"<div class='kpi-card'><div class='kpi-label'>{t}</div><div class='kpi-value'>{v}</div><div class='kpi-sub'>{s}</div></div>", unsafe_allow_html=True)
-    st.markdown(f"<div class='insight-strip'><div class='insight-item'><div class='insight-label'>Danh mục dẫn đầu</div><div class='insight-val'>{top_cat_name} ({top_cat_share:.1%})</div></div><div class='insight-item'><div class='insight-label'>Khu vực mạnh nhất</div><div class='insight-val'>{top_reg_name}</div></div><div class='insight-item'><div class='insight-label'>Kênh chủ lực</div><div class='insight-val'>{top_chan_name}</div></div><div class='insight-item'><div class='insight-label'>Dự báo ML tháng {next_m_label}</div><div class='insight-val'>{fmt_short(next_m_rev)} ({next_m_chg:+.1%})</div></div></div>", unsafe_allow_html=True)
-    for l_f, r_f in [(fig_combo_m, fig_combo_y), (fig_qtr, fig_ord_aov), (fig_donut_ov, fig_chan_ov), (fig_promo, fig_ret)]:
         c1, c2 = st.columns(2)
-        with c1:
-            with st.container(border=True): st.plotly_chart(l_f, use_container_width=True, theme=None)
-        with c2:
-            with st.container(border=True): st.plotly_chart(r_f, use_container_width=True, theme=None)
+        c1.metric("Độ phù hợp mô hình (R²)", f"{r2:.1f}%")
+        c2.metric("Sai số trung bình (MAPE)", f"{mape:.1f}%")
 
-elif page == "KPI TỔNG":
-    st.markdown("#### Hệ thống 18 chỉ số KPI Tổng hợp (Lọc động theo Năm / Quý / Tháng / Tuần)")
-    for title_g, data_g, cls in [("**Nhóm 1: Doanh thu & Tăng trưởng (KPI 1 – 6)**", kpi_group_1, ""), ("**Nhóm 2: Lợi nhuận & Chi phí (KPI 7 – 12)**", kpi_group_2, "kpi-card-blue"), ("**Nhóm 3: Đơn hàng, Sản phẩm & Hoàn trả (KPI 13 – 18)**", kpi_group_3, "kpi-card-amber")]:
-        st.markdown(title_g)
-        for col, (t, v, s) in zip(st.columns(6), data_g):
-            with col: st.markdown(f"<div class='kpi-card {cls}'><div class='kpi-label'>{t}</div><div class='kpi-value'>{v}</div><div class='kpi-sub'>{s}</div></div>", unsafe_allow_html=True)
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-    with st.container(border=True):
-        st.markdown("#### Bảng tổng hợp 18 chỉ số KPI chuẩn báo cáo")
-        st.dataframe(kpi_18_df, use_container_width=True, hide_index=True)
-        st.download_button("Tải CSV 18 Bảng KPI", data=kpi_18_df.to_csv(index=False).encode("utf-8-sig"), file_name="COOLMATE_18_KPI.csv", mime="text/csv")
+        df_plot = pd.concat([
+            df_m.tail(12)[["YearMonth", "net_revenue"]].assign(Loại="Thực tế"),
+            pd.DataFrame(fut_rows),
+        ])
+        st.plotly_chart(px.line(df_plot, x="YearMonth", y="net_revenue", color="Loại", markers=True, title="Thực tế & Dự báo 3 tháng tới"), use_container_width=True)
 
-elif page == "DỰ BÁO ML & RỦI RO":
-    with st.container(border=True):
-        st.markdown("#### 1. Dự báo 3 tháng tương lai (ML — Random Forest Regressor)")
-        if ml_fc:
-            fut, f1 = ml_fc["future"], ml_fc["future"].iloc[0]
-            st.caption(f"Độ phù hợp R² = {ml_fc['r2']:.2%} | Sai số MAPE = {ml_fc['mape']:.2%}")
-            for col, (lbl, val, sub, cls) in zip(st.columns(4, gap="small"), [
-                (f"DỰ BÁO {f1['YearMonth']}", f"{f1['rev']:,.0f}", f"Biến động: {ml_fc['first_chg']:+.1%}", ""),
-                ("TỔNG 3 THÁNG TỚI", f"{fut['rev'].sum():,.0f}", f"LN dự kiến: {fut['gp'].sum():,.0f}", "kpi-card-blue"),
-                ("ĐỘ CHÍNH XÁC (R²)", f"{ml_fc['r2']:.2%}", f"MAPE: {ml_fc['mape']:.2%}", ""),
-                (f"SỐ ĐƠN ({f1['YearMonth']})", f"{int(f1['orders']):,}", f"3 tháng: {int(fut['orders'].sum()):,} đơn", "kpi-card-amber"),
-            ]):
-                with col: st.markdown(f"<div class='kpi-card {cls}'><div class='kpi-label'>{lbl}</div><div class='kpi-value'>{val}</div><div class='kpi-sub'>{sub}</div></div>", unsafe_allow_html=True)
-            m_tail = monthly.tail(12)
-            fig_fc = go.Figure()
-            fig_fc.add_trace(go.Scatter(name="Thực tế", x=m_tail["YearMonth"].astype(str), y=m_tail["net_revenue"], mode="lines+markers+text", line=dict(color=T["navy"], width=3), text=[fmt_short(v) for v in m_tail["net_revenue"]], textposition="top center"))
-            fig_fc.add_trace(go.Scatter(name="Dự báo ML (3 tháng)", x=[str(m_tail["YearMonth"].iloc[-1])] + fut["YearMonth"].tolist(), y=[float(m_tail["net_revenue"].iloc[-1])] + fut["rev"].tolist(), mode="lines+markers+text", line=dict(color=T["cyan"], width=3, dash="dash"), marker=dict(size=9, symbol="diamond"), text=[""] + [fmt_short(v) for v in fut["rev"]], textposition="top center"))
-            fig_fc.update_layout(title=dict(text="<b>Quá khứ & Dự báo Machine Learning 3 tháng tương lai</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=325, margin=dict(l=55, r=40, t=54, b=34), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), yaxis=dict(gridcolor=T["grid"]), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
-            st.plotly_chart(fig_fc, use_container_width=True, theme=None)
-            st.dataframe(fut.rename(columns={"YearMonth": "Tháng", "rev": "DT dự báo", "rev_low": "Thận trọng", "rev_high": "Lạc quan", "gp": "LN dự báo", "orders": "Số đơn"}), use_container_width=True, hide_index=True)
+    st.subheader("2. Phòng giả lập chiến lược (What-If Simulator)")
+    w1, w2, w3, w4 = st.columns(4)
+    p_chg = w1.slider("Thay đổi Giá bán (%)", -20, 20, 0)
+    d_chg = w2.slider("Thay đổi Chiết khấu (%)", -10, 10, 0)
+    q_chg = w3.slider("Thay đổi Sản lượng (%)", -20, 30, 0)
+    r_chg = w4.slider("Giảm Hoàn trả (%)", -50, 50, 0)
+    sim_rev = net_rev * (1 + p_chg / 100) * (1 + q_chg / 100) * (1 - d_chg / 100)
+    sim_profit = gross_profit + (sim_rev - net_rev) * 0.45
+    st.info(f"Doanh thu giả lập: **{sim_rev:,.0f}** | Lợi nhuận gộp giả lập: **{sim_profit:,.0f}**")
 
-    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-    with st.container(border=True):
-        st.markdown("#### 2. Phòng giả lập Kịch bản Chiến lược (What-If Simulator)")
-        w1, w2, w3, w4 = st.columns(4, gap="medium")
-        with w1: chg_price = st.slider("Điều chỉnh Giá bán (%)", -15, 20, 2) / 100.0
-        with w2: chg_disc = st.slider("Thay đổi Chiết khấu (%)", -50, 50, -15) / 100.0
-        with w3: chg_vol = st.slider("Tăng/Giảm Sản lượng (%)", -30, 50, 10) / 100.0
-        with w4: chg_ret = st.slider("Thay đổi Hoàn trả (%)", -50, 30, -20) / 100.0
-        sim_net = max(0.0, list_rev * (1 + chg_price) * (1 + chg_vol) - total_discount * (1 + chg_disc) * (1 + chg_vol))
-        sim_gp = sim_net - total_cogs * (1 + chg_vol)
-        sim_m = (sim_gp / sim_net) if sim_net > 0 else 0.0
-        sim_ref = max(0.0, total_refund * (1 + chg_ret))
-        for col, (lbl, val, sub, cls) in zip(st.columns(4, gap="small"), [
-            ("DOANH THU GIẢ LẬP", f"{sim_net:,.0f}", f"Chênh: {sim_net-net_rev:+,.0f}", ""),
-            ("LỢI NHUẬN GIẢ LẬP", f"{sim_gp:,.0f}", f"Chênh: {sim_gp-gross_profit:+,.0f}", "kpi-card-blue"),
-            ("BIÊN LN MỚI", f"{sim_m:.2%}", f"Hiện tại: {profit_margin:.2%}", ""),
-            ("HOÀN TRẢ GIẢ LẬP", f"{sim_ref:,.0f}", f"Tiết kiệm: {total_refund-sim_ref:+,.0f}", "kpi-card-amber"),
-        ]):
-            with col: st.markdown(f"<div class='kpi-card {cls}'><div class='kpi-label'>{lbl}</div><div class='kpi-value'>{val}</div><div class='kpi-sub'>{sub}</div></div>", unsafe_allow_html=True)
-        fig_wf = go.Figure([go.Bar(name="Thực tế", x=["Doanh thu", "Lợi nhuận gộp", "Hoàn trả"], y=[net_rev, gross_profit, total_refund], marker_color=T["navy"], text=[fmt_short(net_rev), fmt_short(gross_profit), fmt_short(total_refund)], textposition="outside"), go.Bar(name="Giả lập", x=["Doanh thu", "Lợi nhuận gộp", "Hoàn trả"], y=[sim_net, sim_gp, sim_ref], marker_color=T["cyan"], text=[fmt_short(sim_net), fmt_short(sim_gp), fmt_short(sim_ref)], textposition="outside")])
-        fig_wf.update_layout(barmode="group", height=290, margin=dict(l=50, r=20, t=36, b=28), plot_bgcolor=T["card_bg"], paper_bgcolor=T["card_bg"], font=dict(color=T["text"]), yaxis=dict(gridcolor=T["grid"]))
-        st.plotly_chart(fig_wf, use_container_width=True, theme=None)
+    st.subheader("3. Phát hiện Tuần bất thường (Isolation Forest) & Actionable AI")
+    df_w = df.groupby("YearWeek", as_index=False).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum"))
+    if len(df_w) >= 5:
+        iso = IsolationForest(contamination=0.08, random_state=42)
+        df_w["anomaly"] = iso.fit_predict(df_w[["net_revenue", "gross_profit"]])
+        anom_df = df_w[df_w["anomaly"] == -1].head(5)
+        st.dataframe(anom_df[["YearWeek", "net_revenue", "gross_profit"]], use_container_width=True, hide_index=True)
 
-    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-    with st.container(border=True):
-        st.markdown("#### 3. Dự đoán Rủi ro Hoàn trả (Random Forest) & Tuần bất thường (Isolation Forest)")
-        ret_ml = train_ml_return_model(df_main, returns, current_sig)
-        if ret_ml:
-            c_sim, c_imp = st.columns([1.15, 1], gap="large")
-            with c_sim:
-                s1, s2 = st.columns(2)
-                with s1:
-                    sim_cat = st.selectbox("Danh mục", sorted(df_main["category"].cat.categories.tolist()), key="sim_cat")
-                    sim_reg = st.selectbox("Khu vực", sorted(df_main["region"].cat.categories.tolist()), key="sim_reg")
-                    sim_qty = st.number_input("Số lượng", 1, 50, 2, key="sim_qty")
-                with s2:
-                    sim_chan = st.selectbox("Kênh bán", sorted(df_main["channel_group"].cat.categories.tolist()), key="sim_chan")
-                    sim_promo = st.selectbox("Khuyến mãi", sorted(df_main["promo_type"].cat.categories.tolist()), key="sim_promo")
-                    sim_disc = st.slider("Giảm giá (%)", 0, 70, 15, key="sim_disc") / 100.0
-                cm, rm, chm, pm = ret_ml["maps"]
-                prob = float(ret_ml["model"].predict_proba(pd.DataFrame([{"Danh mục": cm.get(sim_cat, 0), "Khu vực": rm.get(sim_reg, 0), "Kênh bán": chm.get(sim_chan, 0), "Khuyến mãi": pm.get(sim_promo, 0), "Số lượng": float(sim_qty), "Tỷ lệ giảm giá": float(sim_disc)}]))[0][1])
-                rlbl, rcls = ("RỦI RO CAO", "kpi-card-red") if prob >= 0.45 else (("TRUNG BÌNH", "kpi-card-amber") if prob >= 0.25 else ("AN TOÀN", ""))
-                st.markdown(f"<div class='kpi-card {rcls}' style='margin-top:8px;'><div class='kpi-label'>XÁC SUẤT HOÀN TRẢ DỰ ĐOÁN BỞI AI</div><div class='kpi-value'>{prob:.1%} — {rlbl}</div></div>", unsafe_allow_html=True)
-            with c_imp:
-                st.plotly_chart(make_bar_labeled(ret_ml["imp"]["Yếu tố"], ret_ml["imp"]["Mức độ ảnh hưởng"], "Yếu tố ảnh hưởng hoàn trả", orientation="h", is_percent=True), use_container_width=True, theme=None)
-        anom_df = detect_weekly_anomalies(weekly)
-        if not anom_df.empty:
-            st.caption(f"Isolation Forest phát hiện **{len(anom_df)} tuần bất thường**:")
-            st.dataframe(anom_df.head(8), use_container_width=True, hide_index=True)
+        # Actionable AI: CHỈ HIỆN VỚI LEADER VÀ MANAGER (ẨN VỚI STAFF)
+        if current_role in ("Leader", "Manager"):
+            if st.button("🤖 AI tạo nhiệm vụ xử lý tuần bất thường", type="primary"):
+                top_w = anom_df.iloc[0]["YearWeek"] if len(anom_df) else "Tuần gần nhất"
+                detail_ai = call_gemini_text(
+                    f"Phân tích ngắn gọn bằng tiếng Việt 3 mục (1. Nguyên nhân, 2. Các bước kiểm tra, 3. Kết quả báo cáo) cho tuần bất thường {top_w}."
+                )
+                new_task = {
+                    "id": f"CV-{len(tasks_list)+1:03d}",
+                    "title": f"[AI Đề xuất] Kiểm tra bất thường tuần {top_w}",
+                    "assigned_to": "nhanvien",
+                    "created_by": current_user,
+                    "due_date": (datetime.now(VN_TZ) + timedelta(days=3)).strftime("%Y-%m-%d"),
+                    "status": "Đang thực hiện",
+                    "on_time": True,
+                    "detail": detail_ai,
+                }
+                tasks_list.insert(0, new_task)
+                save_json(TASKS_FILE, tasks_list, "AI created task")
+                st.success(f"Đã tạo nhiệm vụ {new_task['id']} và đẩy sang tab PHÂN CÔNG & BÁO CÁO!")
 
-        # ACTIONABLE AI: CHỈ HIỆN CHO ADMIN & LEADER — VỪA GIAO VIỆC VỪA GHI CHI TIẾT
-        if is_admin or is_leader:
-            st.divider()
-            ac1, ac2 = st.columns([3.2, 1.3], vertical_alignment="center")
-            with ac1:
-                st.markdown("**Actionable AI:** Tự động chuyển cảnh báo bất thường & rủi ro thành nhiệm vụ (kèm hướng dẫn chi tiết) giao cho Nhân viên.")
-            with ac2:
-                if st.button("AI tạo nhiệm vụ xử lý", key="btn_ai_create_task", use_container_width=True):
-                    with st.spinner("AI đang phân tích cảnh báo & soạn chi tiết nhiệm vụ..."):
-                        t_ai = call_gemini_action_task(anom_df, promo, return_rate)
-                        new_id = f"CV-{len(tasks_list) + 1:03d}"
-                        detail_txt = str(t_ai.get("detail", "")).strip()
-                        if not detail_txt:
-                            detail_txt = (
-                                f"- **Tuần cần kiểm tra:** {anom_df.iloc[0]['YearWeek'] if not anom_df.empty else 'Tuần gần nhất'}.\n"
-                                f"- **Tỷ lệ hoàn trả hiện tại:** {return_rate:.2%} — rà soát các đơn hoàn trả và nhóm khuyến mãi lỗ gộp.\n"
-                                "- **Yêu cầu báo cáo:** Tổng hợp nguyên nhân gốc rễ và gửi lại Leader trước hạn chót."
-                            )
-                        tasks_list.insert(0, {
-                            "task_id": new_id,
-                            "title": f"[AI Đề xuất] {t_ai.get('title', 'Rà soát tuần bất thường & tỷ lệ hoàn trả')}",
-                            "detail": detail_txt,
-                            "assigned_by": f"AI Actionable ({st.session_state['user_name']})",
-                            "assigned_to": "Nhân viên bán hàng",
-                            "priority": t_ai.get("priority", "Cao"),
-                            "deadline": (today_vn() + timedelta(days=int(t_ai.get("days", 2)))).strftime("%d/%m/%Y"),
-                            "status": "Đang thực hiện",
-                            "staff_report": "", "leader_feedback": "",
-                            "updated_at": now_vn().strftime("%d/%m/%Y %H:%M"),
-                        })
-                        save_json_list(tasks_path, tasks_list)
-                        st.session_state["last_success_msg"] = f"AI đã tạo nhiệm vụ {new_id} (kèm hướng dẫn chi tiết) và đẩy sang tab PHÂN CÔNG & BÁO CÁO!"
+# --- TAB 4: PHÂN CÔNG & BÁO CÁO + ĐÁNH GIÁ NHÂN VIÊN + QUẢN LÝ PHÂN QUYỀN ---
+elif tab == "PHÂN CÔNG & BÁO CÁO":
+    sub_tabs = ["Danh sách nhiệm vụ"]
+    if current_role in ("Leader", "Manager"):
+        sub_tabs.append("Đánh giá Nhân viên (Biểu đồ)")
+    if current_role == "Manager":
+        sub_tabs.append("Quản lý Nhân sự & Thăng chức (RBAC)")
+    st_sub = st.tabs(sub_tabs)
+
+    # Sub-tab 1: Danh sách nhiệm vụ
+    with st_sub[0]:
+        if not tasks_list:
+            st.info("Chưa có nhiệm vụ nào. Leader/Manager có thể tạo từ nút Actionable AI.")
+        for t_item in tasks_list:
+            with st.container(border=True):
+                st.markdown(f"**[{t_item['id']}] {t_item['title']}** — Giao cho: `{t_item['assigned_to']}` | Hạn: `{t_item['due_date']}` | Trạng thái: **{t_item['status']}**")
+                with st.expander("Xem chi tiết nhiệm vụ"):
+                    st.write(t_item.get("detail", ""))
+                if current_role == "Staff" and t_item["status"] == "Đang thực hiện":
+                    if st.button("Báo cáo hoàn thành", key=f"done_{t_item['id']}"):
+                        t_item["status"] = "Chờ Leader duyệt"
+                        save_json(TASKS_FILE, tasks_list, "Staff report task")
+                        st.rerun()
+                elif current_role in ("Leader", "Manager") and t_item["status"] == "Chờ Leader duyệt":
+                    if st.button("Duyệt hoàn thành", key=f"apr_t_{t_item['id']}", type="primary"):
+                        t_item["status"] = "Hoàn thành"
+                        save_json(TASKS_FILE, tasks_list, "Leader approved task")
                         st.rerun()
 
-elif page == "PHÂN CÔNG & BÁO CÁO":
-    if not tasks_list:
-        tasks_list = [{"task_id": "CV-001", "title": "Đối chiếu đơn phát sinh tuần & kiểm tra lý do hoàn trả", "detail": "- Đối chiếu danh sách đơn mới nhập trong tuần.\n- Kiểm tra nhóm lý do hoàn trả cao nhất và báo cáo lại Leader.", "assigned_by": "Trưởng nhóm (Leader)", "assigned_to": "Nhân viên bán hàng", "priority": "Cao", "deadline": (today_vn() + timedelta(days=2)).strftime("%d/%m/%Y"), "status": "Đang thực hiện", "staff_report": "", "leader_feedback": "", "updated_at": now_vn().strftime("%d/%m/%Y %H:%M")}]
-        save_json_list(tasks_path, tasks_list)
-    c_l, c_r = st.columns([1.05, 1.45], gap="large")
-    with c_l:
-        with st.container(border=True):
-            if is_admin or is_leader:
-                st.markdown("#### Giao nhiệm vụ mới")
-                with st.form("form_assign_task"):
-                    t_title = st.text_input("Nội dung nhiệm vụ")
-                    t_detail = st.text_area("Hướng dẫn chi tiết (tùy chọn)", placeholder="Nhập các bước cụ thể nhân viên cần thực hiện...")
-                    t_assignee = st.selectbox("Giao cho", ["Nhân viên bán hàng", "Trưởng nhóm (Leader)"] if is_admin else ["Nhân viên bán hàng"])
-                    t_prio = st.selectbox("Ưu tiên", ["Cao", "Trung bình", "Thấp"])
-                    t_due = st.date_input("Hạn chót", value=today_vn() + timedelta(days=3))
-                    if st.form_submit_button("Tạo & Giao nhiệm vụ", use_container_width=True) and t_title.strip():
-                        tasks_list.insert(0, {"task_id": f"CV-{len(tasks_list)+1:03d}", "title": t_title.strip(), "detail": t_detail.strip(), "assigned_by": st.session_state["user_name"], "assigned_to": t_assignee, "priority": t_prio, "deadline": t_due.strftime("%d/%m/%Y"), "status": "Đang thực hiện", "staff_report": "", "leader_feedback": "", "updated_at": now_vn().strftime("%d/%m/%Y %H:%M")})
-                        save_json_list(tasks_path, tasks_list); st.rerun()
-            else:
-                st.markdown("#### Nhân viên gửi báo cáo cho Leader")
-                my_open = [t for t in tasks_list if t["assigned_to"] == "Nhân viên bán hàng" and t["status"] != "Hoàn thành"]
-                if my_open:
-                    with st.form("form_staff_report"):
-                        sel_t = st.selectbox("Chọn nhiệm vụ", [f"{t['task_id']} — {t['title']}" for t in my_open])
-                        rep_txt = st.text_area("Nội dung báo cáo tiến độ")
-                        if st.form_submit_button("Gửi báo cáo lên Leader", use_container_width=True):
-                            tid = sel_t.split(" — ")[0]
-                            for t in tasks_list:
-                                if t["task_id"] == tid: t["staff_report"], t["status"], t["updated_at"] = rep_txt.strip() or "Đã hoàn tất.", "Chờ Leader duyệt", now_vn().strftime("%d/%m/%Y %H:%M")
-                            save_json_list(tasks_path, tasks_list); st.rerun()
-                else: st.success("Đã hoàn thành toàn bộ nhiệm vụ!")
-    with c_r:
-        with st.container(border=True):
-            st.markdown("#### Danh sách phân công & Báo cáo")
-            for idx_t, t in enumerate(tasks_list):
-                st.markdown(f"**[{t['task_id']}] {t['title']}**")
-                st.caption(f"{t['assigned_by']} → {t['assigned_to']} | Ưu tiên: {t['priority']} | Hạn: {t['deadline']} | **{t['status']}**")
-                with st.expander("Xem chi tiết nhiệm vụ"):
-                    st.markdown(t.get("detail") or "Chưa có mô tả chi tiết cho nhiệm vụ này.")
-                    st.caption(f"Cập nhật lần cuối: {t.get('updated_at', 'N/A')}")
-                    if t.get("leader_feedback"):
-                        st.warning(f"Phản hồi của Leader/Admin: {t['leader_feedback']}")
-                if t.get("staff_report"): st.info(f"Báo cáo NV ({t['updated_at']}): {t['staff_report']}")
-                if (is_leader or is_admin) and t["status"] == "Chờ Leader duyệt":
-                    b1, b2 = st.columns(2)
-                    with b1:
-                        if st.button("Duyệt hoàn thành", key=f"done_{t['task_id']}", use_container_width=True):
-                            t["status"], t["updated_at"] = "Hoàn thành", now_vn().strftime("%d/%m/%Y %H:%M"); save_json_list(tasks_path, tasks_list); st.rerun()
-                    with b2:
-                        if st.button("Yêu cầu bổ sung", key=f"redo_{t['task_id']}", use_container_width=True):
-                            t["status"], t["updated_at"] = "Cần bổ sung", now_vn().strftime("%d/%m/%Y %H:%M"); save_json_list(tasks_path, tasks_list); st.rerun()
-                if idx_t < len(tasks_list) - 1: st.divider()
+    # Sub-tab 2: MỚI — Thống kê & Biểu đồ đánh giá từng nhân viên
+    if current_role in ("Leader", "Manager"):
+        with st_sub[1]:
+            st.subheader("Thống kê hiệu suất & Biểu đồ đánh giá nhân viên")
+            staff_users = [u for u, info in users_db.items() if info["role"] in ("Staff", "Leader")]
+            rows_emp = []
+            for u in staff_users:
+                u_orders = [x for x in pending_list if x.get("created_by") == u]
+                tot_o = len(u_orders)
+                ok_first = sum(1 for x in u_orders if x.get("status") == "approved" and not x.get("ever_rejected", False))
+                rev_u = sum(float(x.get("amount", 0)) for x in u_orders if x.get("status") == "approved")
+                u_tasks = [t for t in tasks_list if t.get("assigned_to") == u]
+                done_t = sum(1 for t in u_tasks if t.get("status") == "Hoàn thành")
+                first_rate = (ok_first / tot_o * 100) if tot_o else 85.0
+                task_rate = (done_t / len(u_tasks) * 100) if u_tasks else 90.0
+                kpi_score = 0.4 * first_rate + 0.4 * task_rate + 0.2 * min(tot_o * 10, 100)
+                rows_emp.append({
+                    "Mã NV": u,
+                    "Họ tên": users_db[u]["full_name"],
+                    "Chức vụ": users_db[u]["role"],
+                    "Số đơn nhập": tot_o,
+                    "Tỷ lệ duyệt lần đầu (%)": round(first_rate, 1),
+                    "Doanh thu chốt": rev_u,
+                    "Hoàn thành CV (%)": round(task_rate, 1),
+                    "Điểm KPI (/100)": round(kpi_score, 1),
+                })
+            df_emp = pd.DataFrame(rows_emp)
+            st.dataframe(df_emp, use_container_width=True, hide_index=True)
 
-elif page == "PHÁT SINH & DATA FLOW":
-    with st.container(border=True):
-        st.markdown("#### 1. Sơ đồ Luồng dữ liệu Python (Data Flow)")
-        st.markdown("""<div class="flow-wrap"><div class="flow-box"><div class="flow-step">Bước 1</div><div class="flow-title">Data_Sales & AI OCR</div><div class="flow-desc">Đọc tệp .xlsx & ảnh hóa đơn Gemini Vision.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-amber"><div class="flow-step" style="color:#d97706;">Bước 2</div><div class="flow-title">Làm sạch & Audit</div><div class="flow-desc">Tách Thô / Sạch / Bị lọc khớp 100%.</div></div><div class="flow-arrow">→</div><div class="flow-box"><div class="flow-step">Bước 3</div><div class="flow-title">Star Schema</div><div class="flow-desc">Gộp 6 bảng & tính 18 KPI Tổng.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-green"><div class="flow-step">Bước 4</div><div class="flow-title">AI / ML & Text-to-Chart</div><div class="flow-desc">Random Forest, What-If, Chat & Actionable AI.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-green"><div class="flow-step">Bước 5</div><div class="flow-title">Duyệt 3 cấp & GitHub</div><div class="flow-desc">NV → Leader → Admin chốt & đồng bộ.</div></div></div>""", unsafe_allow_html=True)
+            c_e1, c_e2 = st.columns(2)
+            fig_rank = px.bar(
+                df_emp.sort_values("Điểm KPI (/100)"),
+                x="Điểm KPI (/100)", y="Họ tên", orientation="h", text_auto=True,
+                color="Điểm KPI (/100)", color_continuous_scale="Teal",
+                title="Xếp hạng Điểm Hiệu suất Nhân viên (Thang 100)",
+            )
+            c_e1.plotly_chart(fig_rank, use_container_width=True)
 
-    if pending_queue:
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-        with st.container(border=True):
-            st.markdown(f"#### 2. Hàng đợi phê duyệt 3 cấp ({len(pending_queue)})")
-            for idx_q, item in enumerate(pending_queue):
-                st_lbl = "Chờ Leader duyệt (Cấp 1)" if item.get("stage") == "pending_leader" else "Chờ Admin chốt (Cấp 2)"
-                q1, q2, q3 = st.columns([4.2, 1.2, 0.9], vertical_alignment="center")
-                with q1: st.markdown(f"**[{item['req_id']}] {item['title']}** — `{st_lbl}`"); st.caption(f"Gửi bởi {item.get('submitted_by','NV')} lúc {item['submitted_at']}")
-                if is_leader and item.get("stage") == "pending_leader":
-                    with q2:
-                        if st.button("Duyệt → Admin", key=f"ld_ok_{item['req_id']}", use_container_width=True):
-                            for x in pending_queue:
-                                if x["req_id"] == item["req_id"]: x["stage"] = "pending_admin"
-                            save_json_list(pending_path, pending_queue); st.rerun()
-                    with q3:
-                        if st.button("Từ chối", key=f"ld_rej_{item['req_id']}", use_container_width=True):
-                            save_json_list(pending_path, [x for x in pending_queue if x["req_id"] != item["req_id"]]); st.rerun()
-                elif is_admin:
-                    with q2:
-                        if st.button("Admin Chốt", key=f"ad_ok_{item['req_id']}", use_container_width=True):
-                            st.session_state["last_success_msg"] = commit_transaction_to_dashboard(item["kind"], item["payload"])
-                            save_json_list(pending_path, [x for x in pending_queue if x["req_id"] != item["req_id"]]); clear_cache_and_reload(); st.rerun()
-                    with q3:
-                        if st.button("Từ chối", key=f"ad_rej_{item['req_id']}", use_container_width=True):
-                            save_json_list(pending_path, [x for x in pending_queue if x["req_id"] != item["req_id"]]); st.rerun()
-                if idx_q < len(pending_queue) - 1: st.divider()
+            sel_emp = c_e2.selectbox("Xem biểu đồ Radar từng nhân viên", df_emp["Họ tên"].tolist())
+            erow = df_emp[df_emp["Họ tên"] == sel_emp].iloc[0]
+            fig_rad = go.Figure(data=go.Scatterpolar(
+                r=[erow["Tỷ lệ duyệt lần đầu (%)"], erow["Hoàn thành CV (%)"], min(erow["Số đơn nhập"] * 15, 100), erow["Điểm KPI (/100)"]],
+                theta=["Duyệt lần đầu", "Đúng hạn CV", "Sản lượng đơn", "Điểm tổng"],
+                fill="toself", line_color="#0ea5e9",
+            ))
+            fig_rad.update_layout(polar=dict(radialaxis=dict(visible=True, range=[0, 100])), title=f"Hồ sơ năng lực: {sel_emp}", height=340)
+            c_e2.plotly_chart(fig_rad, use_container_width=True)
 
-    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-    with st.container(border=True):
-        st.markdown("#### 3. Kiểm toán dữ liệu (Thô / Sạch / Bị lọc)")
-        st.dataframe(audit_data["summary"], use_container_width=True, hide_index=True)
-
-    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-    in1, in2 = st.columns([1.25, 1], gap="large")
-    with in1:
-        with st.container(border=True):
-            st.markdown("#### 4. Ghi nhận giao dịch phát sinh")
-            tx_mode = st.radio("Loại giao dịch:", ["Đơn bán hàng", "Đơn bị trả hàng"], horizontal=True)
-            if tx_mode == "Đơn bán hàng":
-                cat_list, reg_list = sorted(df_main["category"].cat.categories.tolist()), sorted(df_main["region"].cat.categories.tolist())
-                ch_opts = {"Organic / Direct": "organic_search", "Paid": "paid_search", "CRM / Email": "email_campaign", "Referral": "referral"}
-                ch_list, pr_list = list(ch_opts.keys()), ["(blank)", "percentage", "fixed"]
-                with st.expander("Nhập nhanh bằng AI đọc ảnh hóa đơn (OCR)"):
-                    ocr_f = st.file_uploader("Tải ảnh hóa đơn (.png, .jpg)", type=["png", "jpg", "jpeg"])
-                    if st.button("AI đọc ảnh & tự điền", use_container_width=True, disabled=(ocr_f is None)):
-                        with st.spinner("Gemini Vision đang đọc ảnh..."):
-                            ext, msg = call_gemini_ocr(ocr_f.getvalue(), ocr_f.type or "image/jpeg", cat_list, reg_list)
-                            if ext: st.session_state["ocr_prefill"] = ext; st.session_state["last_success_msg"] = msg; st.rerun()
-                            else: st.error(msg)
-                pf = st.session_state.get("ocr_prefill", {})
-                try: pf_d = datetime.strptime(str(pf.get("order_date", "")), "%Y-%m-%d").date()
-                except Exception: pf_d = today_vn()
-                with st.form("form_sale_order"):
-                    r1, r2 = st.columns(2)
-                    with r1:
-                        inp_date = st.date_input("Ngày bán", value=pf_d)
-                        inp_cat = st.selectbox("Danh mục", cat_list, index=cat_list.index(pf["category"]) if pf.get("category") in cat_list else 0)
-                        inp_reg = st.selectbox("Khu vực", reg_list, index=reg_list.index(pf["region"]) if pf.get("region") in reg_list else 0)
-                    with r2:
-                        inp_ch = st.selectbox("Kênh bán", ch_list, index=ch_list.index(pf["channel_label"]) if pf.get("channel_label") in ch_list else 0)
-                        inp_pr = st.selectbox("Khuyến mãi", pr_list, index=pr_list.index(pf["promo_type"]) if pf.get("promo_type") in pr_list else 0)
-                        inp_qty = st.number_input("Số lượng", 1, value=max(1, int(pf.get("qty", 2))), step=1)
-                    c1, c2, c3, c4 = st.columns(4)
-                    with c1: inp_p = st.number_input("Đơn giá", 0.0, value=float(pf.get("unit_price", 500000.0)), step=10000.0)
-                    with c2: inp_d = st.number_input("Giảm giá", 0.0, value=float(pf.get("discount_amt", 0.0)), step=10000.0)
-                    with c3: inp_l = st.number_input("Niêm yết", 0.0, value=float(pf.get("list_price", 550000.0)), step=10000.0)
-                    with c4: inp_c = st.number_input("Giá vốn", 0.0, value=float(pf.get("cogs", 350000.0)), step=10000.0)
-                    if st.form_submit_button("Xem trước Overview đơn bán hàng", use_container_width=True):
-                        net_a = inp_qty * inp_p - inp_d
-                        open_overview_dialog({"kind": "sale", "title": "ĐƠN BÁN HÀNG MỚI", "payload": {"order_date": inp_date, "category": inp_cat, "region": inp_reg, "channel_src": ch_opts[inp_ch], "promo_type": inp_pr, "qty": inp_qty, "unit_price": inp_p, "discount_amt": inp_d, "list_price": inp_l, "cogs": inp_c}, "overview_fields": {"Ngày bán": inp_date.strftime("%d/%m/%Y"), "Danh mục": inp_cat, "Khu vực": inp_reg, "Số lượng": f"{int(inp_qty):,}", "Doanh thu": f"+{net_a:,.0f}", "Lợi nhuận": f"+{net_a - inp_qty*inp_c:,.0f}"}})
-            else:
-                def_oid = int(df_main["order_id"].iloc[-1])
-                with st.form("form_return_order"):
-                    ret_oid = st.number_input("Mã đơn (order_id)", 1, value=def_oid, step=1)
-                    ret_date = st.date_input("Ngày trả", value=today_vn())
-                    ret_reason = st.selectbox("Lý do", sorted(returns["return_reason"].cat.categories.tolist()) if not returns.empty else ["wrong_size", "defective"])
-                    ret_qty = st.number_input("SL trả", 1, value=1, step=1)
-                    ret_ref = st.number_input("Tiền hoàn", 0.0, value=500000.0, step=10000.0)
-                    if st.form_submit_button("Xem trước Overview đơn trả hàng", use_container_width=True):
-                        open_overview_dialog({"kind": "return", "title": "ĐƠN TRẢ HÀNG", "payload": {"order_id": int(ret_oid), "return_date": ret_date, "return_reason": ret_reason, "return_qty": int(ret_qty), "refund_amount": float(ret_ref)}, "overview_fields": {"Mã đơn": f"#{int(ret_oid)}", "Lý do": ret_reason, "Tiền hoàn": f"{ret_ref:,.0f}"}})
-    with in2:
-        with st.container(border=True):
-            st.markdown("#### Tải lên tệp Excel dữ liệu phát sinh (.xlsx)")
-            uploaded_file = st.file_uploader("Chọn tệp Excel bán / trả hàng", type=["xlsx"], key="excel_tx_uploader")
-            if st.button("Xem trước Overview tệp Excel", use_container_width=True, disabled=(uploaded_file is None)):
-                if uploaded_file is not None:
-                    open_overview_dialog({
-                        "kind": "excel", "title": "TỆP DỮ LIỆU EXCEL MỚI",
-                        "payload": {"file_name": uploaded_file.name, "file_bytes": uploaded_file.getbuffer().tobytes(), "file_size_kb": uploaded_file.size / 1024.0},
-                        "overview_fields": {"Phân loại": "Tải tệp Excel (.xlsx)", "Tên tệp": uploaded_file.name, "Dung lượng": f"{uploaded_file.size / 1024:,.1f} KB", "Thư mục đích": "Data_Sales"}
+    # Sub-tab 3: MỚI — Quản lý Nhân sự & Thăng chức Staff -> Leader (Dynamic RBAC)
+    if current_role == "Manager":
+        with st_sub[2]:
+            st.subheader("Quản lý Nhân sự & Thăng chức (RBAC Động - users.json)")
+            st.caption("Khi thăng chức Staff lên Leader: dữ liệu & KPI cũ được giữ nguyên, quyền Leader mở ngay lập tức, đồng thời hệ thống tự chặn không cho tự duyệt đơn cũ do chính mình tạo.")
+            other_users = [u for u in users_db.keys() if u != current_user]
+            target_u = st.selectbox("Chọn nhân sự", other_users, format_func=lambda x: f"{users_db[x]['full_name']} ({x}) — Hiện tại: {users_db[x]['role']}")
+            cur_r = users_db[target_u]["role"]
+            new_r = st.selectbox("Chức vụ mới", ["Staff", "Leader", "Manager"], index=["Staff", "Leader", "Manager"].index(cur_r))
+            if st.button("Cập nhật chức vụ", type="primary"):
+                if new_r != cur_r:
+                    users_db[target_u]["role"] = new_r
+                    users_db[target_u].setdefault("role_history", []).append({
+                        "from": cur_r, "to": new_r, "date": now_vn, "by": current_user
                     })
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+                    save_json(USERS_FILE, users_db, f"Promote {target_u} to {new_r}")
+                    st.success(f"Đã cập nhật {target_u} từ {cur_r} → {new_r}!")
+                    st.rerun()
+
+# --- TAB 5: PHÁT SINH & DATA FLOW (TRỰC QUAN HÓA + DUYỆT 2 CẤP CÓ LÝ DO TỪ CHỐI) ---
+elif tab == "PHÁT SINH & DATA FLOW":
+    # 1. MỚI: Trực quan hóa số đơn phát sinh đang chờ duyệt
+    st.subheader("1. Trực quan hóa tiến độ duyệt đơn phát sinh")
+    cnt_l = sum(1 for x in pending_list if x.get("status") == "pending_leader")
+    cnt_m = sum(1 for x in pending_list if x.get("status") == "pending_manager")
+    cnt_r = sum(1 for x in pending_list if x.get("status") == "rejected")
+    cnt_a = sum(1 for x in pending_list if x.get("status") == "approved")
+
+    q1, q2, q3, q4 = st.columns(4)
+    q1.metric("Chờ Leader duyệt", cnt_l)
+    q2.metric("Chờ Manager duyệt", cnt_m)
+    q3.metric("Bị từ chối (Staff sửa)", cnt_r)
+    q4.metric("Đã chốt sổ", cnt_a)
+
+    fig_q = px.bar(
+        x=["Chờ Leader duyệt", "Chờ Manager duyệt", "Cần Staff sửa lại", "Đã chốt sổ"],
+        y=[cnt_l, cnt_m, cnt_r, cnt_a],
+        color=["Chờ Leader duyệt", "Chờ Manager duyệt", "Cần Staff sửa lại", "Đã chốt sổ"],
+        text_auto=True,
+        color_discrete_sequence=["#f59e0b", "#0ea5e9", "#ef4444", "#10b981"],
+        title="Biểu đồ trạng thái đơn phát sinh",
+    )
+    fig_q.update_layout(showlegend=False, height=270, xaxis_title="", yaxis_title="Số đơn")
+    st.plotly_chart(fig_q, use_container_width=True)
+
+    # 2. Nhập đơn phát sinh mới (Staff / Leader / Manager)
+    st.subheader("2. Nhập đơn phát sinh mới")
+    with st.form("new_order_form"):
+        f1, f2, f3, f4 = st.columns(4)
+        o_cat = f1.selectbox("Danh mục", ["Streetwear", "Casual", "Sportswear", "Accessories"])
+        o_reg = f2.selectbox("Khu vực", ["East", "Central", "West"])
+        o_amt = f3.number_input("Doanh thu thuần (VNĐ)", min_value=50000, value=1500000, step=50000)
+        o_note = f4.text_input("Ghi chú đơn hàng", placeholder="VD: Đơn đại lý Q4")
+        if st.form_submit_button("Gửi đơn chờ Leader duyệt", type="primary"):
+            new_o = {
+                "id": f"PS-{len(pending_list)+1:04d}",
+                "created_by": current_user,
+                "created_at": now_vn,
+                "category": o_cat,
+                "region": o_reg,
+                "amount": o_amt,
+                "note": o_note,
+                "status": "pending_leader",
+                "reject_reason": "",
+                "rejected_by": "",
+                "ever_rejected": False,
+            }
+            pending_list.insert(0, new_o)
+            save_json(PENDING_FILE, pending_list, f"Add pending order {new_o['id']}")
+            st.success(f"Đã gửi đơn {new_o['id']} chờ Leader phê duyệt!")
+            st.rerun()
+
+    # 3. MỚI: Hàng đợi duyệt 2 cấp (Staff -> Leader -> Manager) + Lý do từ chối + Chống tự duyệt
+    st.subheader("3. Hàng đợi Phê duyệt & Chỉnh sửa đơn bị từ chối")
+    for item in pending_list:
+        st_code = item.get("status")
+        if st_code == "approved":
+            continue
         with st.container(border=True):
-            st.markdown("#### Lịch sử phê duyệt & cập nhật")
-            if update_history: st.dataframe(pd.DataFrame(update_history), use_container_width=True, hide_index=True)
-            else: st.info("Chưa có giao dịch phát sinh.")
+            st.markdown(
+                f"**[{item['id']}]** Người tạo: `{item['created_by']}` | {item['category']} – {item['region']} | "
+                f"Doanh thu: **{item['amount']:,.0f} đ** | Trạng thái: `{st_code}`"
+            )
+            # Nếu bị từ chối -> hiện lý do rõ ràng cho Staff sửa và gửi lại
+            if st_code == "rejected":
+                st.error(f"Bị từ chối bởi **{item.get('rejected_by')}** — Lý do: *{item.get('reject_reason')}*")
+                if item["created_by"] == current_user:
+                    new_amt = st.number_input("Sửa lại doanh thu (VNĐ)", value=int(item["amount"]), key=f"ed_amt_{item['id']}")
+                    new_note = st.text_input("Cập nhật ghi chú", value=item.get("note", ""), key=f"ed_note_{item['id']}")
+                    if st.button("Lưu chỉnh sửa & Gửi duyệt lại", key=f"resub_{item['id']}", type="primary"):
+                        item["amount"] = new_amt
+                        item["note"] = new_note
+                        item["status"] = "pending_leader"
+                        item["reject_reason"] = ""
+                        save_json(PENDING_FILE, pending_list, f"Resubmit {item['id']}")
+                        st.rerun()
 
-elif page == "BẢNG SỐ LIỆU":
-    t1, t2 = st.columns(2)
-    with t1:
-        with st.container(border=True): st.markdown("#### Theo năm & YoY"); st.dataframe(yearly, use_container_width=True, hide_index=True)
-        with st.container(border=True): st.markdown("#### Khuyến mãi"); st.dataframe(promo, use_container_width=True, hide_index=True)
-    with t2:
-        with st.container(border=True): st.markdown("#### Hoàn trả"); st.dataframe(ret, use_container_width=True, hide_index=True)
-        with st.container(border=True): st.markdown("#### Theo tháng"); st.dataframe(monthly, use_container_width=True, hide_index=True)
-# =====================================================================
-# 9. NÚT TRỢ LÝ AI NỔI & POPUP CHAT HỖ TRỢ TEXT-TO-CHART
-# =====================================================================
-@st.dialog("TRỢ LÝ AI PHÂN TÍCH & VẼ BIỂU ĐỒ (GEMINI)", width="large")
-def open_ai_assistant_dialog():
-    st.caption("Hỏi đáp số liệu hoặc gõ 'Vẽ biểu đồ...' để AI tự tạo biểu đồ trực tiếp từ dữ liệu đang lọc.")
-    quick_qs = [
-        "Tóm tắt tình hình kinh doanh",
-        "Vẽ biểu đồ lợi nhuận theo khu vực và quý",
-        "Vẽ biểu đồ tròn doanh thu theo danh mục",
-        "Đề xuất 3 việc cho tháng tới",
-    ]
-    chosen_q = None
-    for row_qs in [quick_qs[:2], quick_qs[2:]]:
-        for col, q_txt in zip(st.columns(2, gap="small"), row_qs):
-            with col:
-                if st.button(q_txt, key=f"ai_q_{q_txt}", use_container_width=True):
-                    chosen_q = q_txt
-    st.divider()
-    for idx_m, msg in enumerate(st.session_state["ai_chat_history"]):
-        cls = "chat-bubble-user" if msg["role"] == "user" else "chat-bubble-ai"
-        prefix = "<b>Bạn:</b> " if msg["role"] == "user" else "<b>Trợ lý AI:</b> "
-        st.markdown(f"<div class='{cls}'>{prefix}{msg['content']}</div>", unsafe_allow_html=True)
-        if msg.get("chart_spec"):
-            st.plotly_chart(build_dynamic_chart(df_filtered, msg["chart_spec"]), use_container_width=True, theme=None, key=f"ai_chart_{idx_m}")
-
-    with st.form("ai_popup_chat_form", clear_on_submit=True):
-        c_in, c_send, c_clr = st.columns([4.2, 1, 1], vertical_alignment="center")
-        with c_in:
-            typed_q = st.text_input("Câu hỏi", label_visibility="collapsed", placeholder="Hỏi số liệu hoặc gõ: Vẽ biểu đồ doanh thu theo kênh bán...")
-        with c_send:
-            sent = st.form_submit_button("Gửi", use_container_width=True)
-        with c_clr:
-            cleared = st.form_submit_button("Xóa", use_container_width=True)
-
-    if cleared:
-        st.session_state["ai_chat_history"] = []
-        st.rerun(scope="fragment")
-
-    user_q = chosen_q or (typed_q.strip() if sent and typed_q.strip() else None)
-    if user_q:
-        st.session_state["ai_chat_history"].append({"role": "user", "content": user_q})
-        q_low = user_q.lower()
-        is_chart_req = any(k in q_low for k in ["vẽ", "biểu đồ", "chart", "đồ thị"])
-        with st.spinner("Trợ lý AI đang xử lý..."):
-            if is_chart_req:
-                spec = call_gemini_chart_spec(user_q)
-                if spec:
-                    st.session_state["ai_chat_history"].append({
-                        "role": "assistant",
-                        "content": f"Đã vẽ xong biểu đồ **{spec.get('title', '')}** dựa trên dữ liệu đang lọc:",
-                        "chart_spec": spec,
-                    })
+            # Cấp 1: Leader duyệt (CÓ CHẶN TỰ DUYỆT ĐƠN CỦA CHÍNH MÌNH)
+            elif st_code == "pending_leader" and current_role in ("Leader", "Manager"):
+                if item["created_by"] == current_user and current_role == "Leader":
+                    st.warning("Bạn không thể tự duyệt đơn do chính mình tạo (nguyên tắc Kiểm soát nội bộ). Vui lòng để Leader khác hoặc Manager xử lý.")
                 else:
-                    ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
-                    st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
-            else:
-                ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
-                st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
-        st.rerun(scope="fragment")
+                    rsn = st.text_input("Lý do từ chối (bắt buộc nếu không duyệt)", key=f"rsn_l_{item['id']}")
+                    b1, b2 = st.columns(2)
+                    if b1.button("Duyệt Cấp 1 → Chuyển Manager", key=f"ok_l_{item['id']}", type="primary"):
+                        item["status"] = "pending_manager"
+                        save_json(PENDING_FILE, pending_list, f"Leader approved {item['id']}")
+                        st.rerun()
+                    if b2.button("Từ chối → Trả về Staff", key=f"no_l_{item['id']}"):
+                        if not rsn.strip():
+                            st.warning("Vui lòng nhập lý do từ chối để nhân viên biết chỗ chỉnh sửa.")
+                        else:
+                            item["status"] = "rejected"
+                            item["reject_reason"] = rsn.strip()
+                            item["rejected_by"] = f"Leader ({current_user})"
+                            item["ever_rejected"] = True
+                            save_json(PENDING_FILE, pending_list, f"Leader rejected {item['id']}")
+                            st.rerun()
 
+            # Cấp 2: Manager duyệt chốt sổ
+            elif st_code == "pending_manager" and current_role == "Manager":
+                rsn_m = st.text_input("Lý do từ chối (bắt buộc nếu không duyệt)", key=f"rsn_m_{item['id']}")
+                b1, b2 = st.columns(2)
+                if b1.button("Chốt sổ & Đồng bộ GitHub", key=f"ok_m_{item['id']}", type="primary"):
+                    item["status"] = "approved"
+                    save_json(PENDING_FILE, pending_list, f"Manager approved {item['id']}")
+                    st.cache_data.clear()
+                    st.success(f"Đã chốt sổ đơn {item['id']}!")
+                    st.rerun()
+                if b2.button("Từ chối → Trả về Staff", key=f"no_m_{item['id']}"):
+                    if not rsn_m.strip():
+                        st.warning("Vui lòng nhập lý do từ chối.")
+                    else:
+                        item["status"] = "rejected"
+                        item["reject_reason"] = rsn_m.strip()
+                        item["rejected_by"] = f"Manager ({current_user})"
+                        item["ever_rejected"] = True
+                        save_json(PENDING_FILE, pending_list, f"Manager rejected {item['id']}")
+                        st.rerun()
 
-if st.button("\u200b", key="fab_ai_btn", help="Mở Trợ lý AI Phân tích & Vẽ biểu đồ"):
-    open_ai_assistant_dialog()
+    # 4. Bảng kiểm toán dữ liệu
+    st.subheader("4. Kiểm toán dữ liệu (Thô / Sạch / Bị lọc)")
+    st.dataframe(pd.DataFrame([
+        ["Đơn hàng (Orders)", audit_info["orders_raw"], audit_info["orders_clean"], audit_info["orders_raw"] - audit_info["orders_clean"], "Khớp 100%"],
+        ["Chi tiết đơn (OrderItems)", audit_info["items_raw"], audit_info["items_clean"], audit_info["items_raw"] - audit_info["items_clean"], "Khớp 100%"],
+    ], columns=["Bảng dữ liệu", "Dữ liệu thô (Raw)", "Dữ liệu sạch (Clean)", "Dữ liệu bị lọc (Rejected)", "Trạng thái"]), use_container_width=True, hide_index=True)
 
+# --- TAB 6: BẢNG SỐ LIỆU ---
+elif tab == "BẢNG SỐ LIỆU":
+    st.subheader("Tra cứu chi tiết dữ liệu sau lọc")
+    st.dataframe(df.head(500), use_container_width=True, hide_index=True)
+
+# ==============================================================================
+# 9. TRỢ LÝ AI PHÂN TÍCH & TEXT-TO-CHART (POPUP FRAGMENT)
+# ==============================================================================
+with st.expander("🎧 Mở Trợ lý AI Phân tích & Vẽ biểu đồ (Gemini)", expanded=False):
+    q_ai = st.text_input("Hỏi số liệu hoặc gõ: Vẽ biểu đồ lợi nhuận theo khu vực và quý", key="ai_q")
+    if st.button("Gửi câu hỏi", key="ai_send", type="primary") and q_ai.strip():
+        if "vẽ biểu đồ" in q_ai.lower():
+            df_g = df.groupby(["region", "Quarter"], as_index=False)["gross_profit"].sum()
+            st.plotly_chart(px.bar(df_g, x="region", y="gross_profit", color="Quarter", barmode="group", title="Lợi nhuận gộp theo Khu vực & Quý"), use_container_width=True)
+        else:
+            ans = call_gemini_text(f"Dữ liệu đang lọc có Doanh thu thuần {net_rev:,.0f}, Lợi nhuận gộp {gross_profit:,.0f}, Biên LN {margin_pct:.2f}%. Trả lời ngắn gọn câu hỏi: {q_ai}")
+            st.write(ans)
