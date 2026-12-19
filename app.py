@@ -246,7 +246,7 @@ def get_gemini_api_key():
 def call_gemini_chat(user_question, data_context, history):
     api_key = get_gemini_api_key()
     if not api_key: return "Chưa cấu hình `GEMINI_API_KEY` trong Streamlit Secrets."
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
     sys_prompt = f"Bạn là Chuyên viên Phân tích Kinh doanh của COOLMATE. Trả lời ngắn gọn, súc tích bằng tiếng Việt dựa trên số liệu sau:\n{data_context}\nNếu hỏi chiến lược tương lai, nêu 3 hành động cụ thể."
     contents = [{"role": "user", "parts": [{"text": sys_prompt}]}]
     for msg in history[-6:]:
@@ -263,7 +263,7 @@ def call_gemini_chat(user_question, data_context, history):
 def call_gemini_ocr(img_bytes, mime_type, cat_options, reg_options):
     api_key = get_gemini_api_key()
     if not api_key: return None, "Chưa cấu hình `GEMINI_API_KEY` trong Streamlit Secrets."
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
     prompt = (
         f"Đọc ảnh hóa đơn/đơn hàng này và trả về JSON thuần (không markdown). Danh mục: {cat_options}. Khu vực: {reg_options}. "
         "Kênh: ['Organic / Direct','Paid','CRM / Email','Referral']. KM: ['(blank)','percentage','fixed']. "
@@ -282,7 +282,7 @@ def call_gemini_ocr(img_bytes, mime_type, cat_options, reg_options):
 def call_gemini_chart_spec(user_question):
     api_key = get_gemini_api_key()
     if not api_key: return None
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
     prompt = (
         "Người dùng muốn vẽ biểu đồ từ bảng dữ liệu bán hàng có các cột:\n"
         "- Trục phân loại (x hoặc color): 'category', 'region', 'channel_group', 'promo_type', 'Quarter', 'Year', 'YearMonth'\n"
@@ -342,7 +342,7 @@ def call_gemini_action_task(anom_df, promo_df, ret_rate):
     }
     api_key = get_gemini_api_key()
     if not api_key: return fallback
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
     prompt = (
         f"Dựa trên cảnh báo: Tuần bất thường: {anom_df.head(3).to_dict(orient='records')}; "
         f"Khuyến mãi âm LN: {neg_p}; Tỷ lệ hoàn trả: {ret_rate:.2%}. "
