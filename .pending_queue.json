@@ -1,14 +1,14 @@
 [
   {
     "req_id": "REQ-10045259",
-    "stage": "pending_admin",
+    "stage": "rejected",
     "submitted_by": "Nguyễn Văn An",
     "submitted_by_user": "nv_an",
     "submitted_at": "20/12/2026 10:04:52",
     "leader_approved_by": "Trần Thị Bình",
-    "reject_reason": "",
-    "rejected_by": "",
-    "ever_rejected": false,
+    "reject_reason": "Không đúng",
+    "rejected_by": "Quản trị viên (Manager)",
+    "ever_rejected": true,
     "kind": "sale",
     "title": "ĐƠN BÁN HÀNG MỚI",
     "payload": {
