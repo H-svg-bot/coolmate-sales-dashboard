@@ -422,7 +422,12 @@ def load_json_list(path):
     return []
 
 def save_json_list(path, data):
-    with open(path, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, indent=2)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    try:
+        push_file_to_github(path, os.path.basename(path), f"Sync {os.path.basename(path)}")
+    except Exception:
+        pass
 
 def append_update_history(tx_type, detail, status="Đã duyệt", amount=0.0):
     history = load_json_list(log_path)
