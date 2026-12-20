@@ -1,0 +1,35 @@
+[
+  {
+    "req_id": "REQ-10045259",
+    "stage": "pending_leader",
+    "submitted_by": "Nguyễn Văn An",
+    "submitted_by_user": "nv_an",
+    "submitted_at": "20/12/2026 10:04:52",
+    "leader_approved_by": "",
+    "reject_reason": "",
+    "rejected_by": "",
+    "ever_rejected": false,
+    "kind": "sale",
+    "title": "ĐƠN BÁN HÀNG MỚI",
+    "payload": {
+      "order_date": "2026-12-20",
+      "category": "Casual",
+      "region": "Central",
+      "channel_src": "organic_search",
+      "promo_type": "(blank)",
+      "qty": 4,
+      "unit_price": 500000.0,
+      "discount_amt": 0.0,
+      "list_price": 600000.0,
+      "cogs": 350000.0
+    },
+    "overview_fields": {
+      "Ngày bán": "20/12/2026",
+      "Danh mục": "Casual",
+      "Khu vực": "Central",
+      "Số lượng": "4",
+      "Doanh thu": "+2,000,000",
+      "Lợi nhuận": "+600,000"
+    }
+  }
+]
