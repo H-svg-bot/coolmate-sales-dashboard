@@ -225,7 +225,6 @@ if not st.session_state["username"]:
                         st.error("Sai tên đăng nhập hoặc mật khẩu!")
     st.stop()
 
-# Luôn đọc quyền mới nhất từ users.json (nếu Manager vừa thăng chức Staff -> Leader có hiệu lực ngay)
 current_username = st.session_state["username"]
 if current_username not in users_db:
     st.session_state["username"], st.session_state["user_role"], st.session_state["user_name"] = "", None, ""
@@ -237,8 +236,10 @@ role = st.session_state["user_role"]
 is_admin, is_leader, is_staff = (role == "admin"), (role == "leader"), (role == "staff")
 
 # =====================================================================
-# 2. GEMINI AI (CHAT, OCR, TEXT-TO-CHART & ACTIONABLE AI)
+# 2. GEMINI AI (CHAT 2 LỚP TEXT-TO-PANDAS, OCR, TEXT-TO-CHART & ACTIONABLE AI)
 # =====================================================================
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
 def get_gemini_api_key():
     try: return st.secrets.get("GEMINI_API_KEY", "").strip()
     except Exception: return os.environ.get("GEMINI_API_KEY", "").strip()
@@ -246,7 +247,7 @@ def get_gemini_api_key():
 def call_gemini_chat(user_question, data_context, history):
     api_key = get_gemini_api_key()
     if not api_key: return "Chưa cấu hình `GEMINI_API_KEY` trong Streamlit Secrets."
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
     sys_prompt = f"Bạn là Chuyên viên Phân tích Kinh doanh của COOLMATE. Trả lời ngắn gọn, súc tích bằng tiếng Việt dựa trên số liệu sau:\n{data_context}\nNếu hỏi chiến lược tương lai, nêu 3 hành động cụ thể."
     contents = [{"role": "user", "parts": [{"text": sys_prompt}]}]
     for msg in history[-6:]:
@@ -260,10 +261,56 @@ def call_gemini_chat(user_question, data_context, history):
     except Exception as e:
         return f"Không thể kết nối Gemini AI: {e}"
 
+def ask_gemini_smart(user_question, df_src, ret_src, pending_q, tasks_l, users_d, data_ctx, history):
+    api_key = get_gemini_api_key()
+    if not api_key: return "Chưa cấu hình `GEMINI_API_KEY` trong Streamlit Secrets."
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+    schema_prompt = (
+        "Bạn là trợ lý phân tích dữ liệu Python/Pandas cho hệ thống COOLMATE. Các biến có sẵn:\n"
+        "- `df` (DataFrame): order_id, order_date (datetime64), Year, Quarter ('Q1'-'Q4'), MonthNum, YearMonth ('YYYY-MM'), YearWeek ('YYYY-Wxx'), category, region, channel_group, promo_type, quantity, net_revenue, list_revenue, cogs_total, gross_profit\n"
+        "- `returns` (DataFrame): order_id, order_date, Year, Quarter, YearMonth, YearWeek, return_reason, refund_amount\n"
+        "- `pending_queue` (list of dict): req_id, stage ('pending_leader','pending_admin','rejected','approved'), submitted_by, submitted_by_user, submitted_at, reject_reason, rejected_by, title\n"
+        "- `tasks_list` (list of dict): task_id, title, assigned_by, assigned_to, assigned_to_name, priority, deadline, status\n"
+        "- `users_db` (dict): username -> {name, role ('staff','leader','admin'), role_history}\n\n"
+        "Nếu câu hỏi cần tra cứu/tính toán số liệu cụ thể (theo ngày/tuần/tháng/quý/năm, danh mục, khu vực, đơn từ chối, nhiệm vụ, nhân sự...), "
+        'hãy trả về JSON thuần: {"need_code": true, "code": "<code Python gán kết quả vào biến result>"}.\n'
+        'Nếu là câu hỏi chung/chiến lược không cần tính toán, trả về: {"need_code": false}.\n'
+        "Lưu ý: Không dùng import, không dùng open/os. Luôn dùng observed=True khi groupby.\n"
+        f"Câu hỏi: {user_question}"
+    )
+    calc_result = None
+    try:
+        r1 = requests.post(url, json={"contents": [{"role": "user", "parts": [{"text": schema_prompt}]}]}, timeout=25)
+        if r1.status_code == 200:
+            txt1 = r1.json()["candidates"][0]["content"]["parts"][0]["text"]
+            m = re.search(r"\{.*\}", txt1, re.S)
+            if m:
+                spec = json.loads(m.group(0))
+                if spec.get("need_code") and spec.get("code"):
+                    safe_builtins = {
+                        "len": len, "sum": sum, "min": min, "max": max, "round": round,
+                        "sorted": sorted, "list": list, "dict": dict, "set": set,
+                        "str": str, "int": int, "float": float, "abs": abs, "enumerate": enumerate,
+                    }
+                    local_env = {
+                        "df": df_src, "returns": ret_src, "pending_queue": pending_q,
+                        "tasks_list": tasks_l, "users_db": users_d, "result": None,
+                    }
+                    exec(spec["code"], {"__builtins__": safe_builtins, "pd": pd, "np": np}, local_env)
+                    if local_env.get("result") is not None:
+                        calc_result = str(local_env["result"])[:3000]
+    except Exception:
+        calc_result = None
+
+    extra_ctx = data_ctx
+    if calc_result is not None:
+        extra_ctx += f"\n\n[KẾT QUẢ TÍNH TOÁN TRỰC TIẾP TỪ DỮ LIỆU GỐC CHO CÂU HỎI NÀY]:\n{calc_result}"
+    return call_gemini_chat(user_question, extra_ctx, history)
+
 def call_gemini_ocr(img_bytes, mime_type, cat_options, reg_options):
     api_key = get_gemini_api_key()
     if not api_key: return None, "Chưa cấu hình `GEMINI_API_KEY` trong Streamlit Secrets."
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
     prompt = (
         f"Đọc ảnh hóa đơn/đơn hàng này và trả về JSON thuần (không markdown). Danh mục: {cat_options}. Khu vực: {reg_options}. "
         "Kênh: ['Organic / Direct','Paid','CRM / Email','Referral']. KM: ['(blank)','percentage','fixed']. "
@@ -282,7 +329,7 @@ def call_gemini_ocr(img_bytes, mime_type, cat_options, reg_options):
 def call_gemini_chart_spec(user_question):
     api_key = get_gemini_api_key()
     if not api_key: return None
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
     prompt = (
         "Người dùng muốn vẽ biểu đồ từ bảng dữ liệu bán hàng có các cột:\n"
         "- Trục phân loại (x hoặc color): 'category', 'region', 'channel_group', 'promo_type', 'Quarter', 'Year', 'YearMonth'\n"
@@ -342,7 +389,7 @@ def call_gemini_action_task(anom_df, promo_df, ret_rate):
     }
     api_key = get_gemini_api_key()
     if not api_key: return fallback
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
     prompt = (
         f"Dựa trên cảnh báo: Tuần bất thường: {anom_df.head(3).to_dict(orient='records')}; "
         f"Khuyến mãi âm LN: {neg_p}; Tỷ lệ hoàn trả: {ret_rate:.2%}. "
@@ -714,7 +761,6 @@ with st.sidebar:
     st.divider()
     st.markdown("### Bộ lọc phân tích")
 
-    # MỚI: Lọc theo khoảng ngày cụ thể (Date Range)
     min_dt = df_main["order_date"].min().date()
     max_dt = df_main["order_date"].max().date()
     use_date_range = st.checkbox("Lọc theo khoảng ngày cụ thể", value=False)
@@ -770,7 +816,7 @@ df_yearly_base = apply_filters(df_main, True)
 df_ret_filtered = returns if not has_any_filter else (returns[returns["order_id"].isin(df_filtered["order_id"].unique())] if (not returns.empty and not df_filtered.empty) else pd.DataFrame(columns=["order_id", "order_date", "Year", "Quarter", "YearMonth", "YearWeek", "return_reason", "refund_amount"]))
 
 # =====================================================================
-# 5. TÍNH TOÁN KPI, BIỂU ĐỒ & NGỮ CẢNH AI
+# 5. TÍNH TOÁN KPI, BIỂU ĐỒ & NGỮ CẢNH AI ĐẦY ĐỦ
 # =====================================================================
 monthly = df_filtered.groupby("YearMonth", as_index=False, observed=True).agg(net_revenue=("net_revenue", "sum"), gross_profit=("gross_profit", "sum"), orders=("order_id", "nunique")).sort_values("YearMonth")
 monthly["margin"] = np.where(monthly["net_revenue"] != 0, monthly["gross_profit"] / monthly["net_revenue"], 0)
@@ -862,7 +908,20 @@ charts_to_export = [("Doanh thu & Biên LN theo tháng", fig_combo_m), ("Doanh t
 
 date_info_str = f"Ngày: {sel_date_range[0].strftime('%d/%m/%Y')} → {sel_date_range[1].strftime('%d/%m/%Y')} • " if valid_date_range else ""
 filter_info = f"{date_info_str}Năm: {sel_year or 'Tất cả'} • Quý: {sel_quarter or 'Tất cả'} • Tháng: {sel_month or 'Tất cả'} • Tuần: {sel_week or 'Tất cả'} • Danh mục: {sel_cat or 'Tất cả'} • Khu vực: {sel_reg or 'Tất cả'} • Kênh: {sel_chan or 'Tất cả'} • KM: {sel_promo or 'Tất cả'}"
-ai_data_context = f"Phạm vi: {filter_info}\nDT thuần: {net_rev:,.0f} | LN gộp: {gross_profit:,.0f} | Biên LN: {profit_margin:.2%} | COGS: {total_cogs:,.0f} | Chiết khấu: {total_discount:,.0f} ({discount_rate:.1%})\nĐơn: {order_count:,.0f} | AOV: {aov:,.0f} | YoY: {latest_yoy:+.1%} | Hoàn trả: {total_refund:,.0f} ({return_rate:.2%})\nTop danh mục: {top_cat_name} ({top_cat_share:.1%}) | Khu vực: {top_reg_name} | Kênh: {top_chan_name}\nKM: {promo.to_dict(orient='records')}\nHoàn trả: {ret.tail(3).to_dict(orient='records')}\nDự báo ML tháng {next_m_label}: {next_m_rev:,.0f} ({next_m_chg:+.1%})"
+
+rej_details = [f"{q['req_id']} (NV: {q.get('submitted_by')}, từ chối bởi: {q.get('rejected_by')}, lý do: {q.get('reject_reason')})" for q in rejected_items]
+yearly_ctx = ", ".join([f"{int(r['Year'])}: {fmt_short(r['net_revenue'])}" for _, r in yearly.iterrows()])
+ai_data_context = (
+    f"Phạm vi: {filter_info}\n"
+    f"DT thuần: {net_rev:,.0f} | LN gộp: {gross_profit:,.0f} | Biên LN: {profit_margin:.2%} | COGS: {total_cogs:,.0f} | Chiết khấu: {total_discount:,.0f} ({discount_rate:.1%})\n"
+    f"Đơn: {order_count:,.0f} | AOV: {aov:,.0f} | YoY: {latest_yoy:+.1%} | Hoàn trả: {total_refund:,.0f} ({return_rate:.2%})\n"
+    f"Top danh mục: {top_cat_name} ({top_cat_share:.1%}) | Khu vực: {top_reg_name} | Kênh: {top_chan_name}\n"
+    f"Theo Năm: {yearly_ctx}\n"
+    f"KM: {promo.to_dict(orient='records')}\nHoàn trả: {ret.tail(3).to_dict(orient='records')}\n"
+    f"Dự báo ML tháng {next_m_label}: {next_m_rev:,.0f} ({next_m_chg:+.1%})\n"
+    f"Tiến độ duyệt đơn phát sinh: Chờ Leader={len(pending_for_leader)}, Chờ Manager={len(pending_for_admin)}, Bị từ chối={len(rejected_items)}, Đã chốt={len(approved_items)}\n"
+    f"Chi tiết đơn bị từ chối: {'; '.join(rej_details) if rej_details else 'Không có'}"
+)
 
 # =====================================================================
 # 6. XUẤT WORD & EXCEL
@@ -1068,7 +1127,6 @@ elif page == "PHÂN CÔNG & BÁO CÁO":
     if is_admin: sub_labels.append("Quản lý Nhân sự & Thăng chức (RBAC)")
     st_subs = st.tabs(sub_labels)
 
-    # Sub-tab 1: Phân công & Báo cáo
     with st_subs[0]:
         c_l, c_r = st.columns([1.05, 1.45], gap="large")
         with c_l:
@@ -1118,7 +1176,6 @@ elif page == "PHÂN CÔNG & BÁO CÁO":
                                 t["status"], t["updated_at"] = "Cần bổ sung", now_vn().strftime("%d/%m/%Y %H:%M"); save_json_list(tasks_path, tasks_list); st.rerun()
                     if idx_t < len(tasks_list) - 1: st.divider()
 
-    # Sub-tab 2: MỚI — Thống kê theo từng nhân viên & Biểu đồ đánh giá
     if is_leader or is_admin:
         with st_subs[1]:
             with st.container(border=True):
@@ -1169,7 +1226,6 @@ elif page == "PHÂN CÔNG & BÁO CÁO":
                     fig_rad.update_layout(polar=dict(radialaxis=dict(visible=True, range=[0, 100])), title=dict(text=f"<b>Hồ sơ năng lực: {sel_emp_name}</b>", x=0.01, font=dict(size=14, color=T["navy"])), height=300, paper_bgcolor="#fff", font=dict(color=T["text"]))
                     st.plotly_chart(fig_rad, use_container_width=True, theme=None)
 
-    # Sub-tab 3: MỚI — Quản lý Nhân sự & Thăng chức (Dynamic RBAC: Staff -> Leader)
     if is_admin:
         with st_subs[2]:
             with st.container(border=True):
@@ -1198,7 +1254,6 @@ elif page == "PHÁT SINH & DATA FLOW":
         st.markdown("#### 1. Sơ đồ Luồng dữ liệu Python (Data Flow)")
         st.markdown("""<div class="flow-wrap"><div class="flow-box"><div class="flow-step">Bước 1</div><div class="flow-title">Data_Sales & AI OCR</div><div class="flow-desc">Đọc tệp .xlsx & ảnh hóa đơn Gemini Vision.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-amber"><div class="flow-step" style="color:#d97706;">Bước 2</div><div class="flow-title">Làm sạch & Audit</div><div class="flow-desc">Tách Thô / Sạch / Bị lọc khớp 100%.</div></div><div class="flow-arrow">→</div><div class="flow-box"><div class="flow-step">Bước 3</div><div class="flow-title">Star Schema</div><div class="flow-desc">Gộp 6 bảng & tính 18 KPI Tổng.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-green"><div class="flow-step">Bước 4</div><div class="flow-title">AI / ML & Text-to-Chart</div><div class="flow-desc">Random Forest, What-If, Chat & Actionable AI.</div></div><div class="flow-arrow">→</div><div class="flow-box flow-box-green"><div class="flow-step">Bước 5</div><div class="flow-title">Duyệt 3 cấp & GitHub</div><div class="flow-desc">Staff → Leader → Manager chốt & đồng bộ.</div></div></div>""", unsafe_allow_html=True)
 
-    # MỚI: Trực quan hóa số đơn phát sinh đang chờ duyệt
     st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
         st.markdown("#### 2. Trực quan hóa Tiến độ Phê duyệt Đơn phát sinh")
@@ -1216,7 +1271,6 @@ elif page == "PHÁT SINH & DATA FLOW":
         fig_q.update_layout(height=250, margin=dict(l=40, r=20, t=25, b=28), plot_bgcolor="#fff", paper_bgcolor="#fff", font=dict(color=T["text"]), yaxis=dict(gridcolor=T["grid"], rangemode="tozero"))
         st.plotly_chart(fig_q, use_container_width=True, theme=None)
 
-    # Hàng đợi duyệt 2 cấp (Staff -> Leader -> Manager) + Lý do từ chối + Chống tự duyệt
     active_queue = [q for q in pending_queue if q.get("stage") != "approved"]
     if active_queue:
         st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
@@ -1248,7 +1302,6 @@ elif page == "PHÁT SINH & DATA FLOW":
                                 save_json_list(pending_path, pending_queue); st.rerun()
 
                 elif is_leader and stg == "pending_leader":
-                    # CHẶN TỰ DUYỆT ĐƠN CỦA CHÍNH MÌNH (Segregation of Duties)
                     if item.get("submitted_by_user") == current_username:
                         st.warning("Đơn này do chính bạn tạo trước đây (khi còn là Staff). Theo nguyên tắc kiểm soát nội bộ, bạn không thể tự duyệt — vui lòng chờ Leader khác hoặc Manager xử lý.")
                     else:
@@ -1370,16 +1423,16 @@ elif page == "BẢNG SỐ LIỆU":
         with st.container(border=True): st.markdown("#### Theo tháng"); st.dataframe(monthly, use_container_width=True, hide_index=True)
 
 # =====================================================================
-# 9. NÚT TRỢ LÝ AI NỔI & POPUP CHAT HỖ TRỢ TEXT-TO-CHART
+# 9. NÚT TRỢ LÝ AI NỔI & POPUP CHAT (TEXT-TO-PANDAS + TEXT-TO-CHART)
 # =====================================================================
 @st.dialog("TRỢ LÝ AI PHÂN TÍCH & VẼ BIỂU ĐỒ (GEMINI)", width="large")
 def open_ai_assistant_dialog():
-    st.caption("Hỏi đáp số liệu hoặc gõ 'Vẽ biểu đồ...' để AI tự tạo biểu đồ trực tiếp từ dữ liệu đang lọc.")
+    st.caption("Hỏi bất kỳ số liệu nào (Ngày/Tuần/Tháng/Quý/Năm, đơn bị từ chối, nhân sự...) hoặc gõ 'Vẽ biểu đồ...' để AI tự tạo biểu đồ.")
     quick_qs = [
         "Tóm tắt tình hình kinh doanh",
         "Vẽ biểu đồ lợi nhuận theo khu vực và quý",
-        "Vẽ biểu đồ tròn doanh thu theo danh mục",
-        "Đề xuất 3 việc cho tháng tới",
+        "Trong năm 2020 tháng nào bán được nhiều nhất?",
+        "Có bao nhiêu đơn phát sinh bị từ chối và lý do là gì?",
     ]
     chosen_q = None
     for row_qs in [quick_qs[:2], quick_qs[2:]]:
@@ -1397,7 +1450,7 @@ def open_ai_assistant_dialog():
     with st.form("ai_popup_chat_form", clear_on_submit=True):
         c_in, c_send, c_clr = st.columns([4.2, 1, 1], vertical_alignment="center")
         with c_in:
-            typed_q = st.text_input("Câu hỏi", label_visibility="collapsed", placeholder="Hỏi số liệu hoặc gõ: Vẽ biểu đồ doanh thu theo kênh bán...")
+            typed_q = st.text_input("Câu hỏi", label_visibility="collapsed", placeholder="Hỏi số liệu bất kỳ hoặc gõ: Vẽ biểu đồ doanh thu theo kênh bán...")
         with c_send:
             sent = st.form_submit_button("Gửi", use_container_width=True)
         with c_clr:
@@ -1420,10 +1473,10 @@ def open_ai_assistant_dialog():
                         "chart_spec": spec,
                     })
                 else:
-                    ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
+                    ans = ask_gemini_smart(user_q, df_filtered, df_ret_filtered, pending_queue, tasks_list, users_db, ai_data_context, st.session_state["ai_chat_history"][:-1])
                     st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
             else:
-                ans = call_gemini_chat(user_q, ai_data_context, st.session_state["ai_chat_history"][:-1])
+                ans = ask_gemini_smart(user_q, df_filtered, df_ret_filtered, pending_queue, tasks_list, users_db, ai_data_context, st.session_state["ai_chat_history"][:-1])
                 st.session_state["ai_chat_history"].append({"role": "assistant", "content": ans})
         st.rerun(scope="fragment")
 
