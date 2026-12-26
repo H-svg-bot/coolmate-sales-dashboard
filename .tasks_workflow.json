@@ -1,0 +1,16 @@
+[
+  {
+    "task_id": "CV-001",
+    "title": "Đối chiếu đơn phát sinh tuần & kiểm tra lý do hoàn trả",
+    "detail": "- Đối chiếu danh sách đơn mới nhập trong tuần.\n- Kiểm tra nhóm lý do hoàn trả cao nhất và báo cáo lại Leader.",
+    "assigned_by": "Trưởng nhóm (Leader)",
+    "assigned_to": "nhanvien",
+    "assigned_to_name": "Nhân viên bán hàng",
+    "priority": "Cao",
+    "deadline": "22/12/2026",
+    "status": "Đang thực hiện",
+    "staff_report": "",
+    "leader_feedback": "",
+    "updated_at": "20/12/2026 10:04"
+  }
+]
