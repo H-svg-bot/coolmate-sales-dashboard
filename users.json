@@ -1,22 +1,38 @@
 {
-  "nv_an": {
-    "password": "123",
-    "full_name": "Nguyễn Văn An",
-    "role": "Staff",
-    "role_history": [
-      {"from": "Staff", "to": "Staff", "date": "2026-01-01", "by": "System"}
-    ]
-  },
-  "leader_binh": {
-    "password": "123",
-    "full_name": "Trần Thị Bình",
-    "role": "Leader",
+  "sysadmin": {
+    "password": "sys123",
+    "name": "Quản trị Hệ thống (SysAdmin)",
+    "role": "sysadmin",
     "role_history": []
   },
-  "admin": {
-    "password": "admin123",
-    "full_name": "Quản trị viên (Manager)",
-    "role": "Manager",
+  "bgd": {
+    "password": "bgd123",
+    "name": "Ban Giám Đốc (Moderator)",
+    "role": "moderator",
+    "role_history": []
+  },
+  "manager": {
+    "password": "manager123",
+    "name": "Quản lý Vận hành (Manager)",
+    "role": "manager",
+    "role_history": []
+  },
+  "leader": {
+    "password": "leader123",
+    "name": "Trưởng nhóm (Leader)",
+    "role": "leader",
+    "role_history": []
+  },
+  "nhanvien": {
+    "password": "123456",
+    "name": "Nguyễn Văn An (Staff)",
+    "role": "staff",
+    "role_history": []
+  },
+  "nhanvien2": {
+    "password": "123456",
+    "name": "Lê Minh Châu (Staff)",
+    "role": "staff",
     "role_history": []
   }
 }
